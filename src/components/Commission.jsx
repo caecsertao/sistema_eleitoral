@@ -1,0 +1,46 @@
+import React,{useEffect,useState} from 'react';
+import {demo,call,login,logout,watch,enrollTotp} from '../api';
+import Admin from './Admin';
+
+export default function Commission(){
+  const [stage,setStage]=useState(demo?'demo':'loading');
+  const [panel,setPanel]=useState(null),[result,setResult]=useState(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const run=async fn=>{setBusy(true);setError('');setMessage('');try{await fn()}catch(e){setError(e.message||'Não foi possível concluir')}finally{setBusy(false)}};
+  useEffect(()=>{
+    if(demo)return;
+    let active=true, generation=0;
+    const unsubscribe=watch(async u=>{
+      const id=++generation;
+      const current=()=>active&&id===generation;
+      setPanel(null);setResult(null);setError('');setMessage('');
+      if(!u){setStage('login');return;}
+      setStage('loading');
+      try{
+        const {claims}=await u.getIdTokenResult(true);
+        if(!current())return;
+        if(claims.admin!==true||!['coordinator','reviewer','tally'].includes(claims.adminRole)){setStage('denied');return;}
+        if(claims.firebase?.sign_in_second_factor!=='totp'){setStage('mfa');return;}
+        const data=await call('adminList');
+        if(current()){setPanel(data);setStage('authorized');}
+      }catch(e){if(current()){setPanel(null);setStage('denied');setError(e.message||'Acesso não autorizado');}}
+    });
+    return ()=>{active=false;generation++;unsubscribe();};
+  },[]);
+  const reload=async()=>{
+    try{setPanel(await call('adminList'));}
+    catch(e){setPanel(null);setResult(null);setStage('denied');throw e;}
+  };
+  return <><header><div className="headinner"><img src="/logo-caec.webp" alt="Logo CAEC"/><div className="brand"><b>ELEIÇÕES CAEC</b><span>UFAL Campus do Sertão</span></div><div className="headright">ACESSO RESTRITO</div></div></header>
+    <main aria-busy={busy}><div className="meta">Comissão Eleitoral</div>
+      {error&&<div role="alert" className="alert">{error}</div>}{message&&<p role="status" className="message">{message}</p>}
+      {stage==='demo'&&<><h1>Área restrita</h1><p className="muted">O painel administrativo não está disponível no modo demonstrativo. Configure a autenticação do Firebase para acessar.</p></>}
+      {stage==='loading'&&<p role="status">Verificando autorização</p>}
+      {stage==='login'&&<><h1>Acesso da comissão</h1><p className="muted">Entre com a conta previamente autorizada pela administração do sistema.</p><button className="primary" disabled={busy} onClick={()=>run(login)}>Entrar com Google</button></>}
+      {stage==='denied'&&<><h1>Acesso não autorizado</h1><p className="muted">Esta conta não possui autorização administrativa válida.</p></>}
+      {stage==='mfa'&&<><h1>Verificação de segurança</h1><p className="muted">A autenticação por aplicativo TOTP é obrigatória para acessar o painel.</p><button className="primary" disabled={busy} onClick={()=>run(enrollTotp)}>Configurar MFA</button><p className="fine">Se já possui um autenticador, saia e entre novamente utilizando o segundo fator.</p></>}
+      {stage==='authorized'&&panel&&<Admin panel={panel} result={result} busy={busy} run={run} onReload={()=>run(reload)} onResult={setResult} onMessage={setMessage}/>}
+      {!demo&&!['loading','login'].includes(stage)&&<button className="link exit" disabled={busy} onClick={()=>{setPanel(null);setResult(null);setStage('loading');run(logout)}}>Sair da conta</button>}
+      <p><a className="link" href="/">Voltar ao site eleitoral</a></p>
+    </main><footer>Centro Acadêmico de Engenharia Civil</footer></>;
+}

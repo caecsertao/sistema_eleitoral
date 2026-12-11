@@ -1,0 +1,7 @@
+const {onCall,opts,db,cfg,oauth,folder,fail,user,admin,text,settings,ready,isLive,key,rate,audit}=require('./lib/context.cjs');
+const {phase,eligibility,validChoice,matricula,normalizeEmail}=require('./policy.cjs');
+const {randomUUID,randomBytes,createHash}=require('node:crypto');
+function proof(code,name,m){return createHash('sha256').update(JSON.stringify([code,String(name).trim().normalize('NFC'),String(m)])).digest('hex');}
+exports.publicInfo=onCall(opts,async()=>{const c=await settings();return {phase:isLive()?phase(c):'fechada',opensAt:c.opensAt||null,closesAt:c.closesAt||null,choices:c.choices||[],members:c.members||[]};});
+exports.me=onCall(opts,async r=>{const u=user(r);const link=(await db.doc(`accounts/${u.uid}`).get()).data();if(!link)return null;const v=(await db.doc(`electors/${link.matricula}`).get()).data();if(!v||v.uid!==u.uid)return null;return {name:v.name,matricula:link.matricula,status:v.status,voted:!!v.voted,receipt:v.receipt||null};});
+exports.verifyReceipt=onCall(opts,async r=>{const code=r.data?.code;if(typeof code!=='string'||!/^[a-f0-9]{36}$/.test(code))return {valid:false};const d=(await db.doc(`receipts/${code}`).get()).data();if(d&&r.data?.name&&r.data?.matricula)await rate(code,'verifyReceipt',10,60000);const name=text(r.data?.name,160),m=matricula(r.data?.matricula);return {valid:!!d,...(name&&m?{match:!!d&&d.proof===proof(code,name,m)}:{})};});
