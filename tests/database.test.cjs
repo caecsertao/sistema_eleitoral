@@ -248,6 +248,7 @@ test("closure allows tally export without elector identifiers", () =>
       "choices",
       "ciphertexts",
       "keyFingerprint",
+      "summary",
       "total",
     ]);
     assert.equal(data.total, 0);
