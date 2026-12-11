@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 // Simulated auth responses only. No real account or credential is used.
-test("commission uses password login and retains MFA and role checks", async ({ page }) => {
+test("commission uses password login and opens the panel without MFA and retains role checks", async ({ page }) => {
   await page.route(/\/src\/api\.js(?:\?.*)?$/, route => route.fulfill({
     contentType: "application/javascript",
     body: `
@@ -21,7 +21,8 @@ test("commission uses password login and retains MFA and role checks", async ({ 
       } } };
       export const call = async name => {
         if (name === "adminAccess") return {authorized,mfa:false};
-        throw Error("Unexpected administrative operation before MFA");
+        if (name === "adminList" && authorized) return {role:"coordinator",config:{enabled:false,closed:false,members:[],choices:["chapa"]},electors:[]};
+        throw Error("Unauthorized operation");
       };
       export const logout = async () => { user = null; listener?.(null); };
       export const enrollTotp = async () => {};
@@ -44,6 +45,6 @@ test("commission uses password login and retains MFA and role checks", async ({ 
   await page.getByLabel("E-mail").fill("coordinator@example.test");
   await page.getByLabel("Senha").fill("fixture-only-password");
   await page.getByRole("button", {name:"Entrar",exact:true}).click();
-  await expect(page.getByRole("heading", {name:"Verificação de segurança"})).toBeVisible();
-  await expect(page.getByRole("heading", {name:"Integrantes da chapa"})).toHaveCount(0);
+  await expect(page.getByRole("heading", {name:"Painel eleitoral"})).toBeVisible();
+  await expect(page.getByRole("heading", {name:"Verificação de segurança"})).toHaveCount(0);
 });
