@@ -34,13 +34,14 @@ function App() {
     [name, setName] = useState(""),
     [mat, setMat] = useState(""),
     [file, setFile] = useState(null),
-    [open, setOpen] = useState(false),
+    [open, setOpen] = useState({}),
     [choice, setChoice] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [verified, setVerified] = useState(null),
     [confirm, setConfirm] = useState(false);
+  const slates=info?.slates || [{id:"chapa",name:"Emílio Baugart",members:info?.members||[]}];
   const run = async (fn) => {
     setBusy(true);
     setError("");
@@ -223,34 +224,34 @@ function App() {
         )}
         {page === "ballot" && (
           <>
-            <h1>Conheça a chapa</h1>
+            <h1>Conheça as chapas</h1>
             <p className="muted">Confira a composição e registre sua escolha</p>
-            <button
+            {slates.map(slate=><React.Fragment key={slate.id}><button
               className="team"
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
+              aria-expanded={!!open[slate.id]}
+              onClick={() => setOpen(old=>({...old,[slate.id]:!old[slate.id]}))}
             >
               <span className="overline">CHAPA HOMOLOGADA</span>
-              <strong>Emílio Baugart</strong>
+              <strong>{slate.name}</strong>
               <div className="group">
-                {(info?.members || []).map((m, i) => (
+                {(slate.members || []).map((m, i) => (
                   <span key={i}>
                     <MemberPortrait member={m} />
                   </span>
                 ))}
               </div>
               <span className="expand">
-                {open ? "Recolher integrantes" : "Conhecer integrantes"}
-                <span className={open ? "up" : ""}>⌄</span>
+                {open[slate.id] ? "Recolher integrantes" : "Conhecer integrantes"}
+                <span className={open[slate.id] ? "up" : ""}>⌄</span>
               </span>
             </button>
             <div
-              className={"reveal " + (open ? "open" : "")}
-              inert={!open ? true : undefined}
+              className={"reveal " + (open[slate.id] ? "open" : "")}
+              inert={!open[slate.id] ? true : undefined}
             >
               <div>
                 <div className="members">
-                  {(info?.members || []).map((m, i) => (
+                  {(slate.members || []).map((m, i) => (
                     <article key={i}>
                       <div className="portrait">
                         <MemberPortrait member={m} />
@@ -262,6 +263,7 @@ function App() {
                 </div>
               </div>
             </div>
+            </React.Fragment>)}
             <h2>Registre sua escolha</h2>
             {info?.phase !== "aberta" ? (
               <>
@@ -279,7 +281,7 @@ function App() {
                       className={"option " + (choice === x ? "selected" : "")}
                       key={x}
                     >
-                      <span>{labels[x]}</span>
+                      <span>{slates.find(s=>s.id===x)?.name || labels[x] || x}</span>
                       <input
                         type="radio"
                         name="choice"

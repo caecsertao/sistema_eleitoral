@@ -12,8 +12,8 @@ function tally(payload, privateKey) {
     !payload ||
     !Array.isArray(payload.ciphertexts) ||
     !Array.isArray(payload.choices) ||
-    !payload.choices.includes("chapa") ||
-    payload.choices.some((x) => !["chapa", "branco", "nulo"].includes(x)) ||
+    !payload.choices.some(x=>typeof x==="string" && /^chapa(?:-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})?$/.test(x)) ||
+    payload.choices.some(x=>typeof x!=="string" || !/^(branco|nulo|chapa(?:-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})?)$/.test(x)) ||
     new Set(payload.choices).size !== payload.choices.length ||
     payload.total !== payload.ciphertexts.length ||
     payload.total > 5000
@@ -46,6 +46,7 @@ function tally(payload, privateKey) {
   }
   return {
     counts,
+    ...(Array.isArray(payload.slates)?{slates:payload.slates}:{}),
     total: payload.total,
     keyFingerprint: payload.keyFingerprint,
   };
