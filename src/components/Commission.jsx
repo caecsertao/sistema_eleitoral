@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { demo, call, login, logout, watch, enrollTotp } from "../api";
+import { demo, call, supabase, logout, watch, enrollTotp } from "../api";
 import Admin from "./Admin";
 
 export default function Commission() {
@@ -115,16 +115,35 @@ export default function Commission() {
           <>
             <h1>Acesso da comissão</h1>
             <p className="muted">
-              Entre com a conta previamente autorizada pela administração do
-              sistema.
+              Informe o e-mail e a senha da sua conta administrativa.
             </p>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => run(login)}
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (busy) return;
+                const form = event.currentTarget;
+                const credentials = new FormData(form);
+                const email = String(credentials.get("email") || "").trim();
+                const password = String(credentials.get("password") || "");
+                form.reset();
+                run(async () => {
+                  const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
+                  if (authError) throw Error("Não foi possível entrar. Confira o e-mail e a senha e tente novamente.");
+                });
+              }}
             >
-              Entrar com Google
-            </button>
+              <label>
+                E-mail
+                <input name="email" type="email" autoComplete="username" required disabled={busy} />
+              </label>
+              <label>
+                Senha
+                <input name="password" type="password" autoComplete="current-password" required disabled={busy} />
+              </label>
+              <button className="primary" type="submit" disabled={busy}>
+                {busy ? "Entrando..." : "Entrar"}
+              </button>
+            </form>
           </>
         )}
         {stage === "denied" && (
