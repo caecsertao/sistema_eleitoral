@@ -48,7 +48,7 @@ export default function Admin({
         </div>
         <div>
           <b>{panel.electors.filter((v) => v.voted).length}</b>
-          <small>Participações registradas</small>
+          <small>Participações recebidas</small>
         </div>
         <div>
           <b>{panel.electors.filter((v) => v.status === "pending").length}</b>
@@ -157,6 +157,7 @@ export default function Admin({
         </>
       )}
       <h2>Documentos dos eleitores</h2>
+      {c.conditionalVoting && <p className="fine">Confira o vínculo e a identidade no registro acadêmico oficial. Aprove ou recuse cada participação recebida. A escolha permanece criptografada e não aparece aqui. A análise pode continuar depois do encerramento da votação.</p>}
       {panel.electors.length === 0 && (
         <p className="muted">Nenhum eleitor cadastrado</p>
       )}
@@ -164,7 +165,7 @@ export default function Admin({
         <article className="elector" key={v.matricula}>
           <b>{v.name || v.email}</b>
           <small>
-            {v.matricula} | {v.status} {v.voted ? "| Participou" : ""}
+            {v.matricula} | {v.status} {v.voted ? c.conditionalVoting ? "| Voto recebido" : "| Participou" : ""}
           </small>
           {v.fileId && (
             <a
@@ -178,12 +179,16 @@ export default function Admin({
               Abrir PDF no Drive
             </a>
           )}
-          {role === "reviewer" && v.status === "pending" && (
+          {(role === "reviewer" || (c.conditionalVoting && role === "coordinator")) && v.status === "pending" && (!c.conditionalVoting || v.voted) && (
             <div className="actions">
               <button
                 className="secondary"
                 disabled={busy}
                 onClick={() => {
+                  if(c.conditionalVoting) {
+                    if(window.confirm("Confirma que conferiu a identidade e o vínculo no registro acadêmico oficial?")) action("adminReview",{matricula:v.matricula,approve:true,identityConfirmed:true});
+                    return;
+                  }
                   const code = window.prompt("Confira matrícula e vínculo no registro acadêmico oficial e confirme a identidade pessoalmente ou por canal institucional independente. Digite o código apresentado pelo eleitor identificado.");
                   if (!code) return;
                   run(async () => {
