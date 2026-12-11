@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { demo, call, supabase } from "../api";
-import MemberEditor from "./MemberEditor";
+import SlateEditor from "./SlateEditor";
 import { downloadEncryptedBallots } from "../services/export";
 const labels = {
   chapa: "Emílio Baugart",
@@ -20,7 +20,6 @@ export default function Admin({
   const role = demo ? "coordinator" : panel.role;
   const localTime = (value, fallback) => value ? new Date(Date.parse(value) - 3*3600000).toISOString().slice(0,16) : fallback;
   const [fingerprint, setFingerprint] = useState(c.keyFingerprint || ""),
-    [rows, setRows] = useState(""),
     [memberDirty, setMemberDirty] = useState(false),
     [start, setStart] = useState(localTime(c.opensAt,"2026-12-17T08:00")),
     [end, setEnd] = useState(localTime(c.closesAt,"2026-12-17T21:00")),
@@ -59,36 +58,7 @@ export default function Admin({
       </button>
       {role === "coordinator" && !c.enabled && !c.closed && (
         <>
-          <h2>Lista de elegíveis</h2>
-          <p className="fine">
-            Um registro por linha, matrícula e e-mail separados por vírgula.
-            Máximo 200 por importação.
-          </p>
-          <textarea
-            rows="4"
-            value={rows}
-            onChange={(e) => setRows(e.target.value)}
-            placeholder="2026000000,estudante@exemplo.com"
-          />
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() =>
-              action("adminImport", {
-                rows: rows
-                  .trim()
-                  .split(/\r?\n/)
-                  .filter(Boolean)
-                  .map((l) => {
-                    const [matricula, email] = l.split(",");
-                    return { matricula, email };
-                  }),
-              })
-            }
-          >
-            Importar lista
-          </button>
-          <MemberEditor members={c.members || []} busy={busy} run={run} onReload={onReload} onMessage={onMessage} onDirty={setMemberDirty} />
+          <SlateEditor config={c} busy={busy} run={run} onReload={onReload} onMessage={onMessage} onDirty={setMemberDirty} />
           <h2>Configuração eleitoral</h2>
           <p className="fine">
             Horários sugeridos apenas para preenchimento. Confirme com o edital.
@@ -153,7 +123,7 @@ export default function Admin({
           </label>
           <button
             className="primary"
-            disabled={busy || memberDirty || (enable && !(c.members || []).length)}
+            disabled={busy || memberDirty || (enable && !(c.slates ? c.slates.every(s=>s.members.length) : (c.members || []).length))}
             onClick={() =>
               run(async () => {
                 if (demo) {
@@ -164,7 +134,7 @@ export default function Admin({
                   opensAt: Date.parse(start + "-03:00"),
                   closesAt: Date.parse(end + "-03:00"),
                   choices: [
-                    "chapa",
+                    ...(c.slates?.map(s=>s.id) || ["chapa"]),
                     ...(blank ? ["branco"] : []),
                     ...(nullVote ? ["nulo"] : []),
                   ],
@@ -208,7 +178,7 @@ export default function Admin({
                 className="secondary"
                 disabled={busy}
                 onClick={() => {
-                  const code = window.prompt("Confira o PDF e confirme a identidade pelo contato oficial da lista. Digite o código de conferência recebido do eleitor por esse canal.");
+                  const code = window.prompt("Confira matrícula e vínculo no registro acadêmico oficial e confirme a identidade pessoalmente ou por canal institucional independente. Digite o código apresentado pelo eleitor identificado.");
                   if (!code) return;
                   run(async () => {
                     const {error} = await supabase.rpc("caec_confirm_voter",{p_matricula:v.matricula,p_code:code});
