@@ -14,7 +14,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "firebase": "^11.10.0",
+    "firebase": "^13.4.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "jspdf": "^3.0.3",
