@@ -530,3 +530,18 @@ test("Drive authorization is limited to confirmed coordinators and reviewers",()
  await db.exec("set role service_role");
  assert.deepEqual(await read(),["coordinator@example.org"]);
 }));
+
+test("document retrieval authorizes only active coordinators and reviewers",()=>isolated(async()=>{
+ await db.exec("update caec_private.electors set file_id='driveTest123' where matricula='000123'");
+ const read=async()=>(await db.query("select public.caec_review_document('000123') as file")).rows[0].file;
+ for(const role of ["coordinator","reviewer"]){await claims(db,role);assert.equal(await read(),"driveTest123");}
+ for(const role of ["tally","voter","other"]){
+  await claims(db,role);await db.exec("savepoint denied_document");
+  await assert.rejects(read,/Acesso restrito/);
+  await db.exec("rollback to denied_document");
+ }
+ await claims(db,null,"aal1","anon");await db.exec("savepoint denied_anon");
+ await assert.rejects(read,/permission denied/);await db.exec("rollback to denied_anon");
+ await db.exec("reset role");await db.exec("delete from caec_private.admins where role='reviewer'");
+ await claims(db,"reviewer");await assert.rejects(read,/Acesso restrito/);
+}));
