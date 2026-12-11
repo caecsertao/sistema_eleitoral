@@ -166,6 +166,17 @@ Deno.serve(async (req) => {
       return response(await session("cast",{ ciphertext, fingerprint: key.fingerprint }));
     }
     if (data.action !== "submitDocument") throw Error("Operação inválida.");
+    if (typeof data.captcha !== "string" || !data.captcha || data.captcha.length > 4096)
+      return response({error:"Confirme que você não é um robô."},400);
+    const captchaResponse = await fetch("https://www.google.com/recaptcha/api/siteverify", {
+      method:"POST",
+      body:new URLSearchParams({secret:env("RECAPTCHA_SECRET"),response:data.captcha}),
+      signal:AbortSignal.timeout(10000)
+    });
+    if (!captchaResponse.ok) throw Error("Verificação indisponível.");
+    const captcha = await captchaResponse.json();
+    if (captcha.success !== true || captcha.hostname !== new URL(origin).hostname)
+      return response({error:"Verificação expirada ou inválida. Tente novamente."},403);
     const bytes = pdfBytes(data.pdf);
     const reserved = await session("begin",{name:data.name,matricula:data.matricula});
     attempt = reserved.attempt;
