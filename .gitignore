@@ -24,3 +24,9 @@ urna-criptografada*.json
 resultado*.json
 chaves-caec/
 eleitores*.csv
+
+playwright-report/
+test-results/
+*.zip
+*.env
+drive-secrets/

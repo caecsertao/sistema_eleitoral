@@ -1,13 +1,96 @@
-import {initializeApp} from 'firebase/app';
-import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,getMultiFactorResolver,TotpMultiFactorGenerator,multiFactor,reauthenticateWithPopup} from 'firebase/auth';
-import {initializeAppCheck,ReCaptchaEnterpriseProvider} from 'firebase/app-check';
-import {getFunctions,httpsCallable} from 'firebase/functions';
-export const demo=import.meta.env.VITE_MODE!=='production';
-let auth,functions;
-if(!demo){const config={apiKey:import.meta.env.VITE_FIREBASE_API_KEY,authDomain:import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,projectId:import.meta.env.VITE_FIREBASE_PROJECT_ID,appId:import.meta.env.VITE_FIREBASE_APP_ID,messagingSenderId:import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID};const siteKey=import.meta.env.VITE_APP_CHECK_SITE_KEY;if(!config.apiKey||!config.projectId||!config.authDomain||!config.appId||!siteKey)throw Error('Configure Firebase e App Check no arquivo .env');const app=initializeApp(config);initializeAppCheck(app,{provider:new ReCaptchaEnterpriseProvider(siteKey),isTokenAutoRefreshEnabled:true});auth=getAuth(app);functions=getFunctions(app,import.meta.env.VITE_FUNCTIONS_REGION||'southamerica-east1');}
-export async function login(){try{return await signInWithPopup(auth,new GoogleAuthProvider());}catch(e){if(e.code!=='auth/multi-factor-auth-required')throw e;const resolver=getMultiFactorResolver(auth,e),hint=resolver.hints.find(h=>h.factorId===TotpMultiFactorGenerator.FACTOR_ID);if(!hint)throw Error('Fator TOTP nao encontrado.');const code=window.prompt('Codigo de seis digitos do autenticador');if(!code||!/^\d{6}$/.test(code))throw Error('Autenticacao cancelada ou codigo invalido.');return resolver.resolveSignIn(TotpMultiFactorGenerator.assertionForSignIn(hint.uid,code));}}
-export async function enrollTotp(){const u=auth.currentUser;if(!u)throw Error('Entre novamente.');await reauthenticateWithPopup(u,new GoogleAuthProvider());const secret=await TotpMultiFactorGenerator.generateSecret(await multiFactor(u).getSession());const code=window.prompt('Adicione manualmente esta chave ao seu autenticador (TOTP). Nao compartilhe.\n'+secret.secretKey+'\nInforme o codigo de seis digitos gerado.');if(!code||!/^\d{6}$/.test(code))throw Error('Cadastro cancelado.');await multiFactor(u).enroll(TotpMultiFactorGenerator.assertionForEnrollment(secret,code),'CAEC');await signOut(auth);}
-export const logout=()=>signOut(auth);
-export const watch=fn=>onAuthStateChanged(auth,fn);
-export async function call(name,data={}){if(demo)throw Error('Operacao disponivel apenas em producao.');return (await httpsCallable(functions,name)(data)).data;}
-export function readPdf(file){return new Promise((resolve,reject)=>{if(!file||file.size>5*1024*1024||!file.name.toLowerCase().endsWith('.pdf'))return reject(Error('Selecione um PDF de ate 5 MB.'));const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Falha ao ler o arquivo.'));r.readAsDataURL(file);});}
+import { createClient } from "@supabase/supabase-js";
+export const demo = import.meta.env.VITE_MODE !== "production";
+const url = import.meta.env.VITE_SUPABASE_URL;
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+if (!demo && (!url || !key))
+  throw Error("Configure o Supabase no arquivo .env");
+export const supabase = demo
+  ? null
+  : createClient(url, key, {
+      auth: {
+        flowType: "pkce",
+        persistSession: true,
+        detectSessionInUrl: true,
+        autoRefreshToken: true,
+      },
+    });
+export const login = () =>
+  supabase.auth
+    .signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: location.origin + location.pathname },
+    })
+    .then(check);
+function check(r) {
+  if (r.error) throw r.error;
+  return r.data;
+}
+export const logout = () => supabase.auth.signOut().then(check);
+export const watch = (fn) => {
+  let active = true;
+  supabase.auth.getSession().then((r) => {
+    if (active) fn(r.data.session?.user || null);
+  });
+  const { data } = supabase.auth.onAuthStateChange((_e, s) => {
+    queueMicrotask(() => {
+      if (active) fn(s?.user || null);
+    });
+  });
+  return () => {
+    active = false;
+    data.subscription.unsubscribe();
+  };
+};
+export async function enrollTotp() {
+  const factors = check(await supabase.auth.mfa.listFactors());
+  let factor = factors.totp.find((f) => f.status === "verified");
+  if (!factor) {
+    // Remove abandoned enrollment so retry does not exhaust factor quota.
+    for (const f of factors.totp.filter((f) => f.status === "unverified"))
+      check(await supabase.auth.mfa.unenroll({ factorId: f.id }));
+    factor = check(
+      await supabase.auth.mfa.enroll({
+        factorType: "totp",
+        friendlyName: "CAEC",
+      }),
+    );
+  }
+  const code = window.prompt(
+    factor.totp
+      ? "Adicione esta chave TOTP ao autenticador. Não compartilhe.\n" +
+          factor.totp.secret +
+          "\nInforme o código de seis dígitos:"
+      : "Informe o código de seis dígitos do autenticador:",
+  );
+  if (!/^\d{6}$/.test(code || ""))
+    throw Error("Código inválido ou operação cancelada.");
+  check(
+    await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code }),
+  );
+}
+export async function call(name, data = {}) {
+  if (demo) throw Error("Operação indisponível na demonstração.");
+  if (name === "castVote" || name === "submitDocument")
+    return check(
+      await supabase.functions.invoke("electoral", {
+        body: { action: name, ...data },
+      }),
+    );
+  return check(
+    await supabase.rpc("caec_api", { p_action: name, p_data: data }),
+  );
+}
+export function readPdf(file) {
+  return new Promise((resolve, reject) => {
+    if (
+      !file ||
+      file.size > 5 * 1024 * 1024 ||
+      !file.name.toLowerCase().endsWith(".pdf")
+    )
+      return reject(Error("Selecione um PDF de até 5 MB."));
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1]);
+    r.onerror = () => reject(Error("Falha ao ler o arquivo."));
+    r.readAsDataURL(file);
+  });
+}

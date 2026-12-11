@@ -1,20 +1,382 @@
-import React,{useEffect,useState} from 'react';import{createRoot}from'react-dom/client';import{demo,call,login,logout,watch,readPdf}from'./api';import{downloadReceipt}from'./receipt';import'./style.css';import Commission from './components/Commission';
-const labels={chapa:'Emílio Baugart',branco:'Voto em branco',nulo:'Voto nulo'};
-const mockMembers=['Presidência','Vice-presidência','Secretaria','Tesouraria','Diretoria'].map(role=>({name:'Nome do integrante',role}));
-const mockInfo={phase:'aberta',choices:['chapa','branco','nulo'],members:mockMembers};
-const verifyCode=new URLSearchParams(location.search).get('verificar');
-function App(){const[page,setPage]=useState(verifyCode?'verify':'identity'),[user,setUser]=useState(null),[info,setInfo]=useState(demo?mockInfo:null),[voter,setVoter]=useState(null),[name,setName]=useState(''),[mat,setMat]=useState(''),[file,setFile]=useState(null),[open,setOpen]=useState(false),[choice,setChoice]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[verified,setVerified]=useState(null),[match,setMatch]=useState(null),[confirm,setConfirm]=useState(false);
-const run=async(fn)=>{setBusy(true);setError('');setMessage('');try{await fn()}catch(e){setError(e.message||'Não foi possível concluir.')}finally{setBusy(false)}};
-const refresh=async()=>{if(demo)return;const [i,v]=await Promise.all([call('publicInfo'),call('me')]);setInfo(i);setVoter(v);if(v?.voted)setPage('receipt');else if(v?.status==='approved')setPage('ballot');else if(v?.status==='pending'||v?.status==='uploading')setPage('pending');else setPage('identity');};
-useEffect(()=>{if(demo){if(verifyCode)setVerified(false);return;}call('publicInfo').then(setInfo).catch(e=>setError(e.message));if(verifyCode){call('verifyReceipt',{code:verifyCode}).then(x=>setVerified(x.valid)).catch(e=>setError(e.message));return;}return watch(async u=>{setUser(u);setVoter(null);if(!u){setPage('identity');return;}try{await refresh()}catch(e){setError(e.message)}})},[]);
-const go=p=>{setError('');setMessage('');setPage(p);setConfirm(false)};
-const submit=e=>{e.preventDefault();run(async()=>{const pdf=await readPdf(file);if(!/^\d{5,20}$/.test(mat.trim())||name.trim().length<3)throw Error('Confira nome e matrícula.');if(demo){setVoter({name,matricula:mat,status:'approved'});go('ballot');return;}await call('submitDocument',{name,matricula:mat,pdf});go('pending');})};
-const vote=()=>run(async()=>{if(!choice||!confirm)throw Error('Confirme a sua escolha.');if(demo){setVoter({...voter,voted:true,receipt:'DEMO SEM VALIDADE'});}else{const res=await call('castVote',{choice});setVoter({...voter,voted:true,receipt:res.receipt});}setChoice('');go('receipt')});
-return <><header><div className="headinner"><img src="/logo-caec.webp" alt="Logo CAEC"/><div className="brand"><b>ELEIÇÕES CAEC</b><span>UFAL Campus do Sertão</span></div><div className="headright"><span>17 DEZ 2026</span></div></div></header>{demo&&<div className="demo">Ambiente demonstrativo sem registro de votos reais</div>}<main aria-busy={busy}><div className="meta">Gestão 2027.1 a 2028.1</div>{error&&<div role="alert" className="alert">{error}</div>}{message&&<p role="status" className="message">{message}</p>}
-{page==='identity'&&<><h1>Identificação do eleitor</h1><p className="muted">Informe seus dados acadêmicos para participar da eleição</p>{!demo&&!user?<button className="primary" disabled={busy} onClick={()=>run(login)}>Entrar com Google</button>:<form onSubmit={submit}><label>Nome completo<input required autoComplete="name" value={name} onChange={e=>setName(e.target.value)} maxLength={160}/></label><label>Matrícula<input required inputMode="numeric" pattern="[0-9]{5,20}" value={mat} onChange={e=>setMat(e.target.value)}/></label><label>Comprovante de vínculo acadêmico<span className="upload"><span className="uploadicon">↑</span><b>{file?file.name:'Anexar documento'}</b><small>PDF de até 5 MB</small><input type="file" required accept="application/pdf,.pdf" onChange={e=>setFile(e.target.files[0]||null)}/></span></label><p className="fine">O documento será usado para verificar seu vínculo acadêmico. A comissão deve restringir o acesso aos responsáveis autorizados. A escolha do voto não constará no comprovante de participação.</p><button className="primary" disabled={busy}>Continuar</button></form>}</>}
-{page==='pending'&&<><h1>Documento em análise</h1><p className="muted">A comissão eleitoral precisa verificar seu vínculo acadêmico antes de liberar o voto.</p><button className="primary" disabled={busy} onClick={()=>run(refresh)}>Atualizar situação</button></>}
-{page==='ballot'&&<><h1>Conheça a chapa</h1><p className="muted">Confira a composição e registre sua escolha</p><button className="team" aria-expanded={open} onClick={()=>setOpen(!open)}><span className="overline">CHAPA HOMOLOGADA</span><strong>Emílio Baugart</strong><div className="group">{(info?.members||[]).map((m,i)=><span key={i}>{m.photo?<img src={m.photo} alt=""/>:<svg viewBox="0 0 80 90" aria-hidden="true"><circle cx="40" cy="24" r="18"/><path d="M3 90V78a37 37 0 0 1 74 0v12"/></svg>}</span>)}</div><span className="expand">{open?'Recolher integrantes':'Conhecer integrantes'}<span className={open?'up':''}>⌄</span></span></button><div className={'reveal '+(open?'open':'')} inert={!open?true:undefined}><div><div className="members">{(info?.members||[]).map((m,i)=><article key={i}><div className="portrait">{m.photo?<img src={m.photo} alt=""/>:<svg viewBox="0 0 80 90" aria-hidden="true"><circle cx="40" cy="24" r="18"/><path d="M3 90V78a37 37 0 0 1 74 0v12"/></svg>}</div><b>{m.name}</b><small>{m.role}</small></article>)}</div></div></div><h2>Registre sua escolha</h2>{info?.phase!=='aberta'?<><p>Votação indisponível neste momento</p><button className="secondary" onClick={()=>run(refresh)}>Atualizar</button></>:<><fieldset><legend className="sr">Opções de voto</legend>{(info?.choices||[]).map(x=><label className={'option '+(choice===x?'selected':'')} key={x}><span>{labels[x]}</span><input type="radio" name="choice" checked={choice===x} onChange={()=>{setChoice(x);setConfirm(false)}}/></label>)}</fieldset>{choice&&<label className="check"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Confirmo minha escolha e entendo que não poderei alterá-la</label>}<button className="primary" disabled={!choice||!confirm||busy} onClick={vote}>Confirmar voto</button></>}</>}
-{page==='receipt'&&<div className="center"><div className="success">✓</div><h1>Obrigado pela sua participação</h1><button className="primary" disabled={busy||!voter?.receipt} onClick={()=>run(()=>downloadReceipt(voter))}>Baixar comprovante em PDF ↓</button><button className="secondary" onClick={()=>run(async()=>{if(!demo)await logout();setVoter(null);setName('');setMat('');setFile(null);go('identity')})}>Encerrar sessão</button></div>}
-{page==='verify'&&<><h1>Verificação de comprovante</h1><p>{verified===null?'Consultando código':verified?'Código de participação válido':'Código não encontrado ou demonstrativo'}</p><p className="fine">Esta consulta não revela a identidade nem a escolha do eleitor.</p>{verified&&!demo&&<form onSubmit={e=>{e.preventDefault();run(async()=>{const v=await call('verifyReceipt',{code:verifyCode,name,matricula:mat});setMatch(v.match===true)})}}><h2>Conferir dados do PDF</h2><label>Nome completo<input required value={name} onChange={e=>{setName(e.target.value);setMatch(null)}}/></label><label>Matrícula<input required value={mat} onChange={e=>{setMat(e.target.value);setMatch(null)}} pattern="[0-9]{5,20}"/></label><button className="secondary" disabled={busy}>Conferir autenticidade</button>{match!==null&&<p role="status">{match?'Dados correspondem ao registro':'Os dados não correspondem ao registro'}</p>}</form>}</>}
-{user&&page!=='receipt'&&<button className="link exit" onClick={()=>run(logout)}>Sair da conta</button>}</main><footer>Centro Acadêmico de Engenharia Civil</footer></>}
-createRoot(document.getElementById('root')).render(/^\/comissao\/?$/.test(location.pathname)?<Commission/>:<App/>);
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { demo, call, login, logout, watch, readPdf } from "./api";
+import { downloadReceipt } from "./receipt";
+import "./style.css";
+import Commission from "./components/Commission";
+import MemberPortrait from "./components/MemberPortrait";
+const labels = {
+  chapa: "Emílio Baugart",
+  branco: "Voto em branco",
+  nulo: "Voto nulo",
+};
+const mockMembers = [
+  "Presidência",
+  "Vice-presidência",
+  "Secretaria",
+  "Tesouraria",
+  "Diretoria",
+].map((role) => ({ name: "Nome do integrante", role }));
+const mockInfo = {
+  phase: "aberta",
+  choices: ["chapa", "branco", "nulo"],
+  members: mockMembers,
+};
+const verifyCode = new URLSearchParams(location.search).get("verificar");
+function App() {
+  const [page, setPage] = useState(verifyCode ? "verify" : "identity"),
+    [user, setUser] = useState(null),
+    [info, setInfo] = useState(demo ? mockInfo : null),
+    [voter, setVoter] = useState(null),
+    [name, setName] = useState(""),
+    [mat, setMat] = useState(""),
+    [file, setFile] = useState(null),
+    [open, setOpen] = useState(false),
+    [choice, setChoice] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [message, setMessage] = useState(""),
+    [verified, setVerified] = useState(null),
+    [confirm, setConfirm] = useState(false);
+  const run = async (fn) => {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(e.message || "Não foi possível concluir.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const refresh = async () => {
+    if (demo) return;
+    const [i, v] = await Promise.all([call("publicInfo"), call("me")]);
+    setInfo(i);
+    setVoter(v);
+    if (v?.voted) setPage("receipt");
+    else if (v?.status === "approved") setPage("ballot");
+    else if (v?.status === "pending" || v?.status === "uploading")
+      setPage("pending");
+    else setPage("identity");
+  };
+  useEffect(() => {
+    if (demo) {
+      if (verifyCode) setVerified(false);
+      return;
+    }
+    call("publicInfo")
+      .then(setInfo)
+      .catch((e) => setError(e.message));
+    if (verifyCode) {
+      call("verifyReceipt", { code: verifyCode })
+        .then((x) => setVerified(x.valid))
+        .catch((e) => setError(e.message));
+      return;
+    }
+    return watch(async (u) => {
+      setUser(u);
+      setVoter(null);
+      if (!u) {
+        setPage("identity");
+        return;
+      }
+      try {
+        await refresh();
+      } catch (e) {
+        setError(e.message);
+      }
+    });
+  }, []);
+  const go = (p) => {
+    setError("");
+    setMessage("");
+    setPage(p);
+    setConfirm(false);
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const pdf = await readPdf(file);
+      if (!/^\d{5,20}$/.test(mat.trim()) || name.trim().length < 3)
+        throw Error("Confira nome e matrícula.");
+      if (demo) {
+        setVoter({ name, matricula: mat, status: "approved" });
+        go("ballot");
+        return;
+      }
+      await call("submitDocument", { name, matricula: mat, pdf });
+      go("pending");
+    });
+  };
+  const vote = () =>
+    run(async () => {
+      if (!choice || !confirm) throw Error("Confirme a sua escolha.");
+      if (demo) {
+        setVoter({ ...voter, voted: true, receipt: "DEMO SEM VALIDADE" });
+      } else {
+        const res = await call("castVote", { choice });
+        setVoter({ ...voter, voted: true, receipt: res.receipt });
+      }
+      setChoice("");
+      go("receipt");
+    });
+  return (
+    <>
+      <header>
+        <div className="headinner">
+          <img src="/logo-caec.webp" alt="Logo CAEC" />
+          <div className="brand">
+            <b>ELEIÇÕES CAEC</b>
+            <span>UFAL Campus do Sertão</span>
+          </div>
+          <div className="headright">
+            <span>17 DEZ 2026</span>
+          </div>
+        </div>
+      </header>
+      {demo && (
+        <div className="demo">
+          Ambiente demonstrativo sem registro de votos reais
+        </div>
+      )}
+      <main aria-busy={busy}>
+        <div className="meta">Gestão 2027.1 a 2028.1</div>
+        {error && (
+          <div role="alert" className="alert">
+            {error}
+          </div>
+        )}
+        {message && (
+          <p role="status" className="message">
+            {message}
+          </p>
+        )}
+        {page === "identity" && (
+          <>
+            <h1>Identificação do eleitor</h1>
+            <p className="muted">
+              Informe seus dados acadêmicos para participar da eleição
+            </p>
+            {!demo && !user ? (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => run(login)}
+              >
+                Entrar com Google
+              </button>
+            ) : (
+              <form onSubmit={submit}>
+                <label>
+                  Nome completo
+                  <input
+                    required
+                    autoComplete="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    maxLength={160}
+                  />
+                </label>
+                <label>
+                  Matrícula
+                  <input
+                    required
+                    inputMode="numeric"
+                    pattern="[0-9]{5,20}"
+                    value={mat}
+                    onChange={(e) => setMat(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Comprovante de vínculo acadêmico
+                  <span className="upload">
+                    <span className="uploadicon">↑</span>
+                    <b>{file ? file.name : "Anexar documento"}</b>
+                    <small>PDF de até 5 MB</small>
+                    <input
+                      type="file"
+                      required
+                      accept="application/pdf,.pdf"
+                      onChange={(e) => setFile(e.target.files[0] || null)}
+                    />
+                  </span>
+                </label>
+                <p className="fine">
+                  O documento será usado para verificar seu vínculo acadêmico. A
+                  comissão deve restringir o acesso aos responsáveis
+                  autorizados. A escolha do voto não constará no comprovante de
+                  participação.
+                </p>
+                <button className="primary" disabled={busy}>
+                  Continuar
+                </button>
+              </form>
+            )}
+          </>
+        )}
+        {page === "pending" && (
+          <>
+            <h1>Documento em análise</h1>
+            <p className="muted">
+              A comissão eleitoral precisa verificar seu vínculo acadêmico antes
+              de liberar o voto.
+            </p>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => run(refresh)}
+            >
+              Atualizar situação
+            </button>
+          </>
+        )}
+        {page === "ballot" && (
+          <>
+            <h1>Conheça a chapa</h1>
+            <p className="muted">Confira a composição e registre sua escolha</p>
+            <button
+              className="team"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              <span className="overline">CHAPA HOMOLOGADA</span>
+              <strong>Emílio Baugart</strong>
+              <div className="group">
+                {(info?.members || []).map((m, i) => (
+                  <span key={i}>
+                    <MemberPortrait member={m} />
+                  </span>
+                ))}
+              </div>
+              <span className="expand">
+                {open ? "Recolher integrantes" : "Conhecer integrantes"}
+                <span className={open ? "up" : ""}>⌄</span>
+              </span>
+            </button>
+            <div
+              className={"reveal " + (open ? "open" : "")}
+              inert={!open ? true : undefined}
+            >
+              <div>
+                <div className="members">
+                  {(info?.members || []).map((m, i) => (
+                    <article key={i}>
+                      <div className="portrait">
+                        <MemberPortrait member={m} />
+                      </div>
+                      <b>{m.name}</b>
+                      <small>{m.role}</small>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <h2>Registre sua escolha</h2>
+            {info?.phase !== "aberta" ? (
+              <>
+                <p>Votação indisponível neste momento</p>
+                <button className="secondary" onClick={() => run(refresh)}>
+                  Atualizar
+                </button>
+              </>
+            ) : (
+              <>
+                <fieldset>
+                  <legend className="sr">Opções de voto</legend>
+                  {(info?.choices || []).map((x) => (
+                    <label
+                      className={"option " + (choice === x ? "selected" : "")}
+                      key={x}
+                    >
+                      <span>{labels[x]}</span>
+                      <input
+                        type="radio"
+                        name="choice"
+                        checked={choice === x}
+                        onChange={() => {
+                          setChoice(x);
+                          setConfirm(false);
+                        }}
+                      />
+                    </label>
+                  ))}
+                </fieldset>
+                {choice && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={confirm}
+                      onChange={(e) => setConfirm(e.target.checked)}
+                    />{" "}
+                    Confirmo minha escolha e entendo que não poderei alterá-la
+                  </label>
+                )}
+                <button
+                  className="primary"
+                  disabled={!choice || !confirm || busy}
+                  onClick={vote}
+                >
+                  Confirmar voto
+                </button>
+              </>
+            )}
+          </>
+        )}
+        {page === "receipt" && (
+          <div className="center">
+            <div className="success">✓</div>
+            <h1>Obrigado pela sua participação</h1>
+            <button
+              className="primary"
+              disabled={busy || !voter?.receipt}
+              onClick={() => run(() => downloadReceipt(voter))}
+            >
+              Baixar comprovante em PDF ↓
+            </button>
+            <button
+              className="secondary"
+              onClick={() =>
+                run(async () => {
+                  if (!demo) await logout();
+                  setVoter(null);
+                  setName("");
+                  setMat("");
+                  setFile(null);
+                  go("identity");
+                })
+              }
+            >
+              Encerrar sessão
+            </button>
+          </div>
+        )}
+        {page === "verify" && (
+          <>
+            <h1>Verificação de comprovante</h1>
+            <p>
+              {verified === null
+                ? "Consultando código"
+                : verified
+                  ? "Código de participação válido"
+                  : "Código não encontrado ou demonstrativo"}
+            </p>
+            <p className="fine">
+              Esta consulta não revela a identidade nem a escolha do eleitor.
+            </p>
+          </>
+        )}
+        {user && page !== "receipt" && (
+          <button className="link exit" onClick={() => run(logout)}>
+            Sair da conta
+          </button>
+        )}
+      </main>
+      <footer>Centro Acadêmico de Engenharia Civil</footer>
+    </>
+  );
+}
+createRoot(document.getElementById("root")).render(
+  /^\/comissao\/?$/.test(location.pathname) ? <Commission /> : <App />,
+);
