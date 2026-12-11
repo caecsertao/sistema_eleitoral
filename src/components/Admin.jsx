@@ -24,7 +24,10 @@ export default function Admin({
     [blank, setBlank] = useState((c.choices||[]).includes("branco")),
     [nullVote, setNull] = useState((c.choices||[]).includes("nulo")),
     [reviewed, setReviewed] = useState(!!c.reviewed),
-    [enable, setEnable] = useState(false);
+    [enable, setEnable] = useState(false),
+    [testMode,setTestMode]=useState(!!c.testMode),
+    [reopenEnd,setReopenEnd]=useState(localTime(c.closesAt,"")),
+    [reason,setReason]=useState("");
   const action = (name, data, refresh = true) =>
     run(async () => {
       if (demo) {
@@ -54,13 +57,29 @@ export default function Admin({
       <button className="secondary" disabled={busy} onClick={onReload}>
         Atualizar painel
       </button>
+      <section aria-label="Situação da eleição">
+        <h2>Situação da eleição</h2>
+        <p className="fine">{c.testMode?"Ambiente de teste":"Eleição oficial"} · {c.closed?c.finalized?"Apurada":"Encerrada":c.enabled?"Habilitada":"Em preparação"}</p>
+        {role==="coordinator"&&c.closed&&!c.finalized&&c.conditionalVoting&&<>
+          <p className="fine">Reabra apenas se permitido pelo edital. Os votos existentes serão preservados e o motivo ficará registrado.</p>
+          <label>Novo encerramento<input type="datetime-local" value={reopenEnd} onChange={e=>setReopenEnd(e.target.value)} disabled={busy}/></label>
+          <label>Motivo da reabertura<input value={reason} maxLength={500} onChange={e=>setReason(e.target.value)} disabled={busy}/></label>
+          <button className="secondary" disabled={busy||reason.trim().length<5||!reopenEnd} onClick={()=>{if(window.confirm("Reabrir a votação, preservando os votos?"))action("adminReopen",{closesAt:Date.parse(reopenEnd+"-03:00"),reason:reason.trim()});}}>Reabrir eleição</button>
+        </>}
+        {role==="coordinator"&&c.testMode&&c.closed&&<>
+          <p className="fine">Arquive os registros do teste e volte à preparação. A comissão, as chapas e a impressão digital atual serão mantidas. Os documentos do Drive não serão apagados.</p>
+          <button className="secondary" disabled={busy||(!c.finalized&&((panel.summary?.received??0)>0))} onClick={()=>{if(window.prompt("Os registros do teste serão arquivados e removidos da urna ativa. Digite REINICIAR TESTE para continuar.")!=="REINICIAR TESTE")return;run(async()=>{await call("adminResetTest",{confirmation:"REINICIAR TESTE"});setReviewed(false);setEnable(false);setTestMode(false);setStart("2026-12-17T08:00");setEnd("2026-12-17T21:00");onResult(null);await onReload();onMessage("Teste arquivado. Confira o edital e configure a próxima eleição.");});}}>Arquivar teste e preparar nova eleição</button>
+          {!c.finalized&&(panel.summary?.received??0)>0&&<p className="fine">Conclua a apuração do teste antes de arquivar.</p>}
+        </>}
+      </section>
       {role === "coordinator" && !c.enabled && !c.closed && (
         <>
           <SlateEditor config={c} busy={busy} run={run} onReload={onReload} onMessage={onMessage} onDirty={setMemberDirty} />
           <h2>Configuração eleitoral</h2>
+          <label className="check"><input type="checkbox" checked={testMode} onChange={e=>setTestMode(e.target.checked)} disabled={busy}/> Modo de teste (não integra a eleição oficial)</label>
           <label className="check"><input type="checkbox" checked={requireRoster} onChange={e=>setRequireRoster(e.target.checked)}/> Exigir lista prévia de eleitores (opcional)</label>
           {requireRoster && <section><p className="fine">Uma matrícula e e-mail por linha, separados por vírgula. A comissão continua verificando o documento.</p><textarea rows="4" value={rows} onChange={e=>setRows(e.target.value)} placeholder="2026000000,estudante@exemplo.com"/><button className="secondary" disabled={busy||!rows.trim()} onClick={()=>action("adminImport",{rows:rows.trim().split(/\r?\n/).filter(Boolean).map(l=>{const [matricula,email]=l.split(",");return {matricula,email};})})}>Importar lista</button></section>}
-          {!requireRoster&&<p className="fine">Sem cadastro prévio: a comissão confere o vínculo e a identidade antes de liberar o voto.</p>}
+          {!requireRoster&&<p className="fine">Sem cadastro prévio: a comissão confere o vínculo e a identidade conforme o fluxo eleitoral.</p>}
           <p className="fine">
             Horários sugeridos apenas para preenchimento. Confirme com o edital.
             Fuso de Alagoas (UTC−03:00).
@@ -140,6 +159,7 @@ export default function Admin({
                     ...(nullVote ? ["nulo"] : []),
                   ],
                   reviewed,
+                  testMode,
                   requireRoster,
                   enabled: enable,
                   keyFingerprint: fingerprint,
