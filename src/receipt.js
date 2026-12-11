@@ -30,7 +30,7 @@ export async function downloadReceipt(v) {
   pdf.text("Gestão 2027.1 a 2028.1", 16, 77);
   pdf.text(
     pdf.splitTextToSize(
-      "Este documento comprova a participação no processo eleitoral. A escolha do eleitor não é registrada neste comprovante.",
+      v.conditionalVoting ? "Este documento confirma o recebimento da participação. A contabilização depende da validação acadêmica. A escolha não consta neste comprovante." : "Este documento comprova a participação no processo eleitoral. A escolha do eleitor não é registrada neste comprovante.",
       178,
     ),
     16,
@@ -69,7 +69,7 @@ export async function downloadReceipt(v) {
     );
     pdf.setFontSize(10);
     pdf.text("Consulte o código pelo QR Code", 56, qrY + 15);
-    pdf.text("O código valida somente a participação.", 56, qrY + 22);
+    pdf.text(v.conditionalVoting ? "Consulte a situação da validação." : "O código valida somente a participação.", 56, qrY + 22);
   }
   pdf.setTextColor(90);
   pdf.setFontSize(10);
