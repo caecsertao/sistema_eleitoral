@@ -20,6 +20,8 @@ export default function Admin({
   const role = demo ? "coordinator" : panel.role;
   const localTime = (value, fallback) => value ? new Date(Date.parse(value) - 3*3600000).toISOString().slice(0,16) : fallback;
   const [fingerprint, setFingerprint] = useState(c.keyFingerprint || ""),
+    [rows, setRows] = useState(""),
+    [requireRoster, setRequireRoster] = useState(!!c.requireRoster),
     [memberDirty, setMemberDirty] = useState(false),
     [start, setStart] = useState(localTime(c.opensAt,"2026-12-17T08:00")),
     [end, setEnd] = useState(localTime(c.closesAt,"2026-12-17T21:00")),
@@ -60,6 +62,9 @@ export default function Admin({
         <>
           <SlateEditor config={c} busy={busy} run={run} onReload={onReload} onMessage={onMessage} onDirty={setMemberDirty} />
           <h2>Configuração eleitoral</h2>
+          <label className="check"><input type="checkbox" checked={requireRoster} onChange={e=>setRequireRoster(e.target.checked)}/> Exigir lista prévia de eleitores (opcional)</label>
+          {requireRoster && <section><p className="fine">Uma matrícula e e-mail por linha, separados por vírgula. A comissão continua verificando o documento.</p><textarea rows="4" value={rows} onChange={e=>setRows(e.target.value)} placeholder="2026000000,estudante@exemplo.com"/><button className="secondary" disabled={busy||!rows.trim()} onClick={()=>action("adminImport",{rows:rows.trim().split(/\r?\n/).filter(Boolean).map(l=>{const [matricula,email]=l.split(",");return {matricula,email};})})}>Importar lista</button></section>}
+          {!requireRoster&&<p className="fine">Sem cadastro prévio: a comissão confere o vínculo e a identidade antes de liberar o voto.</p>}
           <p className="fine">
             Horários sugeridos apenas para preenchimento. Confirme com o edital.
             Fuso de Alagoas (UTC−03:00).
@@ -139,6 +144,7 @@ export default function Admin({
                     ...(nullVote ? ["nulo"] : []),
                   ],
                   reviewed,
+                  requireRoster,
                   enabled: enable,
                   keyFingerprint: fingerprint,
                 });
