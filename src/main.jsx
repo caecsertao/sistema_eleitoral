@@ -60,14 +60,14 @@ function App() {
     setInfo(i);
     setVoter(v);
     if (v?.voted) setPage("receipt");
-    else if (v?.status === "approved") setPage("ballot");
+    else if (v?.status === "approved" || (i.conditionalVoting && v?.status === "pending")) setPage("ballot");
     else if (v?.status === "pending" || v?.status === "uploading")
       setPage("pending");
     else setPage("identity");
   };
   useEffect(() => {
     if (demo) {
-      if (verifyCode) setVerified(false);
+      if (verifyCode) setVerified({valid:false});
       return;
     }
     call("publicInfo")
@@ -75,7 +75,7 @@ function App() {
       .catch((e) => setError(e.message));
     if (verifyCode) {
       call("verifyReceipt", { code: verifyCode })
-        .then((x) => setVerified(x.valid))
+        .then(setVerified)
         .catch((e) => setError(e.message));
       return;
     }
@@ -103,7 +103,9 @@ function App() {
         const res = await voterCall("submitDocument", { name: name.trim(), matricula: mat.trim(), pdf, captcha });
         setVoter({name:name.trim(),matricula:mat.trim(),status:"pending",verificationCode:res.verificationCode});
         setFile(null);
-        go("pending");
+        const currentInfo = await call("publicInfo");
+        setInfo(currentInfo);
+        go(currentInfo.conditionalVoting ? "ballot" : "pending");
       } finally { setCaptchaReset(n=>n+1); }
     });
   };
@@ -202,7 +204,7 @@ function App() {
                   Continuar
                 </button>
               </form>
-              {!demo && hasVoterSession() && <button className="link" disabled={busy} onClick={()=>run(refresh)}>Consultar envio anterior</button>}
+              {!demo && hasVoterSession() && <button className="link" disabled={busy} onClick={()=>run(refresh)}>Retomar participação</button>}
           </>
         )}
         {page === "pending" && (
@@ -319,10 +321,11 @@ function App() {
           <div className="center">
             <div className="success">✓</div>
             <h1>Obrigado pela sua participação</h1>
+            {!demo && info?.conditionalVoting && <p className="muted">Seu voto foi recebido. A contabilização depende da validação do vínculo acadêmico pela comissão.</p>}
             <button
               className="primary"
               disabled={busy || !voter?.receipt}
-              onClick={() => run(() => downloadReceipt(voter))}
+              onClick={() => run(() => downloadReceipt({...voter,conditionalVoting:!!info?.conditionalVoting}))}
             >
               Baixar comprovante em PDF ↓
             </button>
@@ -350,8 +353,8 @@ function App() {
             <p>
               {verified === null
                 ? "Consultando código"
-                : verified
-                  ? "Código de participação válido"
+                : verified.valid
+                  ? verified.status === "pending" ? "Participação recebida — aguardando validação" : verified.status === "rejected" ? "Participação recebida — não homologada" : "Código de participação válido"
                   : "Código não encontrado ou demonstrativo"}
             </p>
             <p className="fine">
