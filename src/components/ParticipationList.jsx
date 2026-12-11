@@ -33,7 +33,7 @@ export default function ParticipationList({panel,busy,run}){
   doc.save("lista-votantes-caec"+(fresh.config.testMode?"-teste":"")+".pdf");
  }
  return <section aria-label="Lista de votantes">
-  <h2>Lista de votantes</h2>
+  <h3>Lista de votantes</h3>
   <p className="fine">Somente matrículas de quem enviou voto. A escolha permanece secreta. Antes da apuração, votos aprovados ainda aguardam contabilização.</p>
   <div className="stats">{[["Votantes",rows.length],["Contabilizados",counted],["Não contabilizados",rows.length-counted]].map(([label,n])=><div key={label}><b>{n}</b><small>{label}</small></div>)}</div>
   <button type="button" className="secondary" onClick={()=>setShow(s=>!s)}>{show?"Ocultar lista":"Exibir lista por matrícula"}</button>
