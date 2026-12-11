@@ -8,8 +8,7 @@ export default function Commission() {
     [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [message, setMessage] = useState(""),
-    [register, setRegister] = useState(false);
+    [message, setMessage] = useState("");
   const run = async (fn) => {
     setBusy(true);
     setError("");
@@ -110,9 +109,9 @@ export default function Commission() {
         {stage === "loading" && <p role="status">Verificando autorização</p>}
         {stage === "login" && (
           <>
-            <h1>{register?"Primeiro acesso":"Acesso da comissão"}</h1>
+            <h1>Acesso da comissão</h1>
             <p className="muted">
-              {register?"Crie sua conta com o e-mail autorizado pela coordenação.":"Informe o e-mail e a senha da sua conta administrativa."}
+              Use o e-mail e a senha fornecidos pelo coordenador.
             </p>
             <form
               onSubmit={(event) => {
@@ -124,15 +123,8 @@ export default function Commission() {
                 const password = String(credentials.get("password") || "");
                 form.reset();
                 run(async () => {
-                  if(register){
-                    if(password.length<12)throw Error("Use uma senha de pelo menos 12 caracteres.");
-                    const {error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin+"/comissao"}});
-                    if(error)throw Error("Não foi possível criar a conta. Confira o e-mail e a configuração de envio da confirmação.");
-                    setRegister(false);setMessage("Confirme seu e-mail e entre com sua senha. Depois informe o código do convite.");
-                    return;
-                  }
                   const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-                  if (authError) throw Error("Não foi possível entrar. Confira o e-mail e a senha e tente novamente.");
+                  if (authError) throw Error(authError.code==="email_not_confirmed"?"Esta conta anterior ainda não foi confirmada. Solicite ao coordenador a regularização do cadastro.":"Não foi possível entrar. Confira o e-mail e a senha e tente novamente.");
                 });
               }}
             >
@@ -142,25 +134,20 @@ export default function Commission() {
               </label>
               <label>
                 Senha
-                <input name="password" type="password" autoComplete={register?"new-password":"current-password"} minLength={register?12:undefined} required disabled={busy} />
+                <input name="password" type="password" autoComplete="current-password" required disabled={busy} />
               </label>
               <button className="primary" type="submit" disabled={busy}>
-                {busy ? "Aguarde..." : register?"Criar conta":"Entrar"}
+                {busy ? "Entrando..." : "Entrar"}
               </button>
             </form>
-            <button type="button" className="link" disabled={busy} onClick={()=>{setRegister(!register);setError("");setMessage("");}}>{register?"Já tenho conta":"Primeiro acesso / criar conta"}</button>
           </>
         )}
         {stage === "denied" && (
           <>
             <h1>Acesso não autorizado</h1>
             <p className="muted">
-              Esta conta ainda não possui autorização administrativa válida. Se recebeu um convite da coordenação, informe o código abaixo.
+              Esta conta não possui autorização administrativa. Solicite o cadastro ao coordenador.
             </p>
-            <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const code=String(new FormData(form).get("code")||"").trim().toLowerCase();form.reset();run(async()=>{await call("acceptCommission",{code});setPanel(await call("adminList"));setStage("authorized");setMessage("Convite aceito.");});}}>
-              <label>Código de convite<input name="code" type="password" required pattern="[a-fA-F0-9]{64}" autoComplete="off" disabled={busy}/></label>
-              <button className="primary" disabled={busy}>Aceitar convite</button>
-            </form>
           </>
         )}
         {stage === "authorized" && panel && (
@@ -174,6 +161,7 @@ export default function Commission() {
             onMessage={setMessage}
           />
         )}
+        {stage === "authorized" && <details><summary>Alterar minha senha</summary><form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const password=String(new FormData(form).get("newPassword")||"");form.reset();run(async()=>{if(password.length<12||new TextEncoder().encode(password).length>72)throw Error("Use uma senha de pelo menos 12 caracteres e até 72 bytes.");const {error}=await supabase.auth.updateUser({password});if(error)throw Error("Não foi possível alterar a senha. Entre novamente se necessário.");setMessage("Senha atualizada.");});}}><label>Nova senha<input type="password" name="newPassword" autoComplete="new-password" minLength={12} maxLength={72} required disabled={busy}/></label><button className="secondary" disabled={busy}>Salvar nova senha</button></form></details>}
         {!demo && !["loading", "login"].includes(stage) && (
           <button
             className="link exit"

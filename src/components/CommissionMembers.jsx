@@ -1,21 +1,26 @@
 import React,{useState} from "react";
-import {call} from "../api";
+import {call,supabase} from "../api";
 const roles={coordinator:"Coordenador",reviewer:"Revisor de documentos",tally:"Apurador"};
 export default function CommissionMembers({members,busy,run,onReload,onMessage}) {
- const [email,setEmail]=useState(""),[role,setRole]=useState("reviewer"),[invite,setInvite]=useState(null);
- const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,"0")).join("");
+ const [email,setEmail]=useState(""),[role,setRole]=useState("reviewer"),[password,setPassword]=useState("");
  async function create(){
-  const code=hex(crypto.getRandomValues(new Uint8Array(32)));
-  const codeHash=hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code)));
-  await call("adminInvite",{email:email.trim(),role,codeHash});
-  setInvite({email:email.trim(),code});setEmail("");await onReload();onMessage("Convite criado. Compartilhe o código em particular.");
+  if(!window.confirm("Confirma que este e-mail pertence ao membro autorizado? A conta será criada com acesso imediato."))return;
+  const {data,error}=await supabase.functions.invoke("commission-create",{body:{email:email.trim(),password,role}});
+  if(error){
+   let message="Não foi possível cadastrar o membro.";
+   try {const detail=await error.context.json();if(typeof detail.error==="string")message=detail.error;}catch{}
+   throw Error(message);
+  }
+  if(!data?.ok)throw Error("Cadastro não confirmado.");
+  setEmail("");setPassword("");await onReload();onMessage("Membro cadastrado. Repasse o e-mail e a senha inicial em particular.");
  }
- return <section aria-label="Membros da comissão"><h2>Comissão eleitoral</h2><p className="fine">Autorize um membro por e-mail. Ele cria a própria senha, confirma seu e-mail e usa o código de convite recebido em particular. O convite expira em 7 dias.</p>
+ return <section aria-label="Membros da comissão"><h2>Comissão eleitoral</h2><p className="fine">Cadastre uma conta individual. O acesso é imediato, sem convite ou confirmação por e-mail. Confira a identidade do membro e repasse a senha inicial em particular.</p>
  <form onSubmit={e=>{e.preventDefault();run(create);}}>
  <label>E-mail do membro<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} disabled={busy}/></label>
+ <label>Senha inicial<input type="password" minLength={12} maxLength={72} autoComplete="new-password" required value={password} onChange={e=>setPassword(e.target.value)} disabled={busy}/></label>
+ <p className="fine">Use uma senha exclusiva de pelo menos 12 caracteres. O membro pode alterá-la ao entrar.</p>
  <label>Função<select value={role} onChange={e=>setRole(e.target.value)} disabled={busy}><option value="reviewer">Revisor de documentos</option><option value="tally">Apurador</option></select></label>
- <button className="primary" disabled={busy||!email.trim()}>Cadastrar membro</button></form>
- {invite&&<section><p className="fine">Código de uso único para {invite.email}. Não publique este código.</p><input aria-label="Código de convite" readOnly value={invite.code}/><button className="secondary" disabled={busy} onClick={()=>run(async()=>{await navigator.clipboard.writeText(invite.code);onMessage("Código copiado.");})}>Copiar código</button><button className="link" onClick={()=>setInvite(null)}>Ocultar código</button></section>}
- {members.map(m=><article className="elector" key={m.email}><b>{m.email}</b><small>{roles[m.role]} | {m.state==="active"?"Ativo":"Convite pendente"}</small>{m.role!=="coordinator"&&<button className="link" disabled={busy} onClick={()=>{if(window.confirm("Revogar o acesso ou convite deste membro?"))run(async()=>{await call("adminRevoke",{email:m.email});await onReload();});}}>Revogar acesso</button>}</article>)}
+ <button className="primary" disabled={busy||!email.trim()||password.length<12}>Cadastrar membro</button></form>
+ {members.map(m=><article className="elector" key={m.email}><b>{m.email}</b><small>{roles[m.role]} | {m.state==="active"?"Ativo":"Convite anterior pendente"}</small>{m.role!=="coordinator"&&<button className="link" disabled={busy} onClick={()=>{if(window.confirm("Revogar o acesso ou convite deste membro?"))run(async()=>{await call("adminRevoke",{email:m.email});await onReload();});}}>Revogar acesso</button>}</article>)}
  </section>;
 }

@@ -1,3 +1,7 @@
+## Cadastro direto da comissão (fluxo atual)
+
+O coordenador informa e-mail, senha inicial exclusiva de pelo menos 12 caracteres e função. A Edge Function commission-create valida a sessão e o papel, cria a conta confirmada via Auth Admin e concede apenas reviewer ou tally. Não há envio de e-mail nem convite no novo fluxo. Confira a identidade do membro por canal próprio antes de criar a conta, compartilhe a senha em particular e solicite sua alteração no primeiro acesso. Contas preexistentes não são substituídas nem têm a senha alterada; devem ser regularizadas separadamente. A função precisa estar publicada com a migração de provisionamento aplicada. A seção de convites descrita abaixo é histórica.
+
 ## Comissão e apuração pelo painel
 
 O coordenador cadastra e revoga revisores e apuradores na seção Comissão eleitoral. O código privado de convite expira em 7 dias e é usado uma única vez por uma conta com o e-mail autorizado e confirmado. Entregue o código por canal privado. O membro cria sua senha no primeiro acesso, confirma o e-mail e aceita o convite. Contas já confirmadas podem entrar diretamente e aceitar. O envio de confirmações para endereços externos exige configuração SMTP e a URL de retorno /comissao autorizada no Supabase; mantenha a confirmação de e-mail ativada. O código não substitui a confirmação.

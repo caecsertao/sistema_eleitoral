@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.electoral-voter]
 verify_jwt = false
+
+[functions.commission-create]
+verify_jwt = false

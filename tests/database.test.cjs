@@ -460,3 +460,25 @@ test("commission invitation is one-time, email-bound and role-limited; revocatio
   await claims(db,"other");
   assert.equal((await api(db,"adminAccess")).authorized,false);
 }));
+
+test("direct provisioning requires coordinator and service role, rejects duplicate accounts",()=>isolated(async()=>{
+  const email="new-member@example.org";
+  const run=(actor,mail,role,uid=null)=>db.query("select public.caec_provision_commission($1,$2,$3,$4) as result",[actor,mail,role,uid]);
+  await claims(db,"coordinator");
+  await db.exec("savepoint denied_rpc");
+  await assert.rejects(()=>run(ids.coordinator,email,"tally"),/permission denied/);
+  await db.exec("rollback to denied_rpc");
+  await db.exec("reset role; set role service_role");
+  await db.exec("savepoint denied_role");
+  await assert.rejects(()=>run(ids.reviewer,email,"tally"),/Acesso restrito/);
+  await db.exec("rollback to denied_role");
+  assert.equal((await run(ids.coordinator,email,"tally")).rows[0].result.ok,true);
+  assert.equal((await run(ids.coordinator,"other@example.org","tally")).rows[0].result.reason,"exists");
+  await db.exec("reset role");
+  const uid="10000000-0000-4000-8000-000000000099";
+  await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())",[uid,email]);
+  await db.exec("set role service_role");
+  assert.equal((await run(ids.coordinator,email,"tally",uid)).rows[0].result.ok,true);
+  await db.exec("reset role");
+  assert.equal((await db.query("select role from caec_private.admins where uid=$1",[uid])).rows[0].role,"tally");
+}));
