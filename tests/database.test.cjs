@@ -1,0 +1,339 @@
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { PGlite } = require("@electric-sql/pglite");
+const {
+  bootstrap,
+  migration,
+  seed,
+  ids,
+  claims,
+  api,
+} = require("./db-helper.cjs");
+let db;
+before(async () => {
+  db = new PGlite();
+  await db.exec(bootstrap);
+  await db.exec(migration);
+  await seed(db);
+});
+after(async () => {
+  await db?.close();
+});
+async function isolated(fn) {
+  await db.exec("reset role");
+  await db.exec("begin");
+  try {
+    await fn();
+  } finally {
+    await db.exec("rollback");
+    await db.exec("reset role");
+  }
+}
+test("anonymous sees only public config and receipt validity", () =>
+  isolated(async () => {
+    await claims(db, null, "aal1", "anon");
+    assert.equal((await api(db, "publicInfo")).phase, "aberta");
+    assert.deepEqual(await api(db, "verifyReceipt", { code: "x" }), {
+      valid: false,
+    });
+    await assert.rejects(() => api(db, "me"), /Entre/);
+  }));
+test("ACL and RLS prevent direct access and arbitrary ballot insertion", () =>
+  isolated(async () => {
+    await claims(db, "voter");
+    await assert.rejects(
+      () => db.query("select * from caec_private.electors"),
+      /permission denied/,
+    );
+  }));
+test("authenticated cannot call service-only vote or upload completion RPC", () =>
+  isolated(async () => {
+    await claims(db, "voter");
+    await assert.rejects(
+      () =>
+        db.query("select public.caec_cast($1,$2,$3)", [
+          ids.voter,
+          "A".repeat(512),
+          "a".repeat(64),
+        ]),
+      /permission denied/,
+    );
+  }));
+test("forged metadata grants no administrative access", () =>
+  isolated(async () => {
+    await claims(db, "voter");
+    assert.deepEqual(await api(db, "adminAccess"), {
+      authorized: false,
+      mfa: true,
+    });
+    await assert.rejects(() => api(db, "adminList"), /Acesso restrito/);
+  }));
+test("commission aal1 session cannot access list despite valid role", () =>
+  isolated(async () => {
+    await claims(db, "coordinator", "aal1");
+    assert.deepEqual(await api(db, "adminAccess"), {
+      authorized: true,
+      mfa: false,
+    });
+    await assert.rejects(() => api(db, "adminList"), /MFA/);
+  }));
+test("reviewer cannot export, tally cannot see elector identities", () =>
+  isolated(async () => {
+    await claims(db, "tally");
+    assert.deepEqual((await api(db, "adminList")).electors, []);
+    await assert.rejects(() => api(db, "adminResults"), /encerramento/);
+  }));
+test("reviewer cannot close election", () =>
+  isolated(async () => {
+    await claims(db, "reviewer");
+    await assert.rejects(() => api(db, "adminClose"), /Acesso restrito/);
+  }));
+test("atomic cast persists exactly one ballot and stable receipt on retries", () =>
+  isolated(async () => {
+    await db.exec("set role service_role");
+    const args = [ids.voter, "A".repeat(512), "a".repeat(64)];
+    const first = (
+      await db.query("select public.caec_cast($1,$2,$3) as data", args)
+    ).rows[0].data;
+    const retry = (
+      await db.query("select public.caec_cast($1,$2,$3) as data", args)
+    ).rows[0].data;
+    assert.equal(first.already, false);
+    assert.equal(retry.already, true);
+    assert.equal(first.receipt, retry.receipt);
+    await db.exec("reset role");
+    assert.equal(
+      (await db.query("select count(*)::int as n from caec_private.ballots"))
+        .rows[0].n,
+      1,
+    );
+    assert.equal(
+      (await db.query("select count(*)::int as n from caec_private.receipts"))
+        .rows[0].n,
+      1,
+    );
+    await claims(db, "voter");
+    const me = await api(db, "me");
+    assert.equal(me.receipt, first.receipt);
+    assert.equal(me.voted, true);
+    const proof = await api(db, "verifyReceipt", {
+      code: first.receipt,
+      name: "any",
+      matricula: "00000",
+    });
+    assert.deepEqual(proof, { valid: true });
+  }));
+test("transaction rolls back ballot and receipt when final elector update fails", () =>
+  isolated(async () => {
+    await db.exec(`create function caec_private.break_update() returns trigger language plpgsql as $$begin raise exception 'simulated failure'; end$$;
+ create trigger fail before update on caec_private.electors for each row execute function caec_private.break_update();`);
+    await db.exec("savepoint attempt");
+    await db.exec("set role service_role");
+    await assert.rejects(
+      () =>
+        db.query("select public.caec_cast($1,$2,$3)", [
+          ids.voter,
+          "A".repeat(512),
+          "a".repeat(64),
+        ]),
+      /simulated failure/,
+    );
+    await db.exec("rollback to attempt");
+    await db.exec("reset role");
+    assert.equal(
+      (await db.query("select count(*)::int as n from caec_private.ballots"))
+        .rows[0].n,
+      0,
+    );
+    assert.equal(
+      (await db.query("select count(*)::int as n from caec_private.receipts"))
+        .rows[0].n,
+      0,
+    );
+  }));
+for (const [name, sql] of [
+  ["closed", "update caec_private.election set closed=true"],
+  [
+    "future",
+    "update caec_private.election set opens_at=now()+interval '10 minutes'",
+  ],
+  [
+    "expired",
+    "update caec_private.election set closes_at=now()-interval '1 minute'",
+  ],
+  ["not approved", "update caec_private.electors set status='pending'"],
+]) {
+  test(`cast rejects ${name}`, () =>
+    isolated(async () => {
+      await db.exec(sql);
+      await db.exec("set role service_role");
+      await assert.rejects(() =>
+        db.query("select public.caec_cast($1,$2,$3)", [
+          ids.voter,
+          "A".repeat(512),
+          "a".repeat(64),
+        ]),
+      );
+    }));
+}
+test("wrong key fingerprint cannot commit", () =>
+  isolated(async () => {
+    await db.exec("set role service_role");
+    await assert.rejects(
+      () =>
+        db.query("select public.caec_cast($1,$2,$3)", [
+          ids.voter,
+          "A".repeat(512),
+          "b".repeat(64),
+        ]),
+      /incompatível/,
+    );
+  }));
+test("upload cannot bind another account to matrícula", () =>
+  isolated(async () => {
+    await claims(db, "other");
+    await assert.rejects(
+      () => api(db, "beginUpload", { matricula: "000123", name: "Intruso" }),
+      /não correspondem/,
+    );
+  }));
+test("upload reservation is exclusive; stale completion is rejected", () =>
+  isolated(async () => {
+    await db.exec("update caec_private.electors set status='eligible'");
+    await claims(db, "voter");
+    const r = await api(db, "beginUpload", {
+      matricula: "000123",
+      name: "Pessoa Teste",
+    });
+    assert.match(r.attempt, /^[a-f0-9-]{36}$/);
+    await db.exec("savepoint second");
+    await assert.rejects(
+      () =>
+        api(db, "beginUpload", { matricula: "000123", name: "Pessoa Teste" }),
+      /em andamento/,
+    );
+    await db.exec("rollback to second");
+    await db.exec("set role service_role");
+    await db.query("select public.caec_finish_upload($1,$2,$3)", [
+      ids.voter,
+      r.attempt,
+      "driveFile",
+    ]);
+    await db.exec("reset role");
+    assert.equal(
+      (await db.query("select status from caec_private.electors")).rows[0]
+        .status,
+      "pending",
+    );
+    await db.exec("savepoint stale");
+    await db.exec("set role service_role");
+    await assert.rejects(
+      () =>
+        db.query("select public.caec_finish_upload($1,$2,$3)", [
+          ids.voter,
+          ids.other,
+          "wrongFile",
+        ]),
+      /substituído/,
+    );
+    await db.exec("rollback to stale");
+  }));
+test("closure allows tally export without elector identifiers", () =>
+  isolated(async () => {
+    await claims(db, "coordinator");
+    await api(db, "adminClose");
+    await claims(db, "tally");
+    const data = await api(db, "adminResults");
+    assert.deepEqual(Object.keys(data).sort(), [
+      "choices",
+      "ciphertexts",
+      "keyFingerprint",
+      "total",
+    ]);
+    assert.equal(data.total, 0);
+  }));
+test("revocation in role table takes effect without waiting for token expiry", () =>
+  isolated(async () => {
+    await db.query("delete from caec_private.admins where uid=$1", [
+      ids.coordinator,
+    ]);
+    await claims(db, "coordinator");
+    await assert.rejects(() => api(db, "adminList"), /Acesso restrito/);
+  }));
+test("coordinator imports roster, configures official data and freezes once enabled", () =>
+  isolated(async () => {
+    await db.exec("update caec_private.election set enabled=false");
+    await claims(db, "coordinator");
+    await api(db, "adminImport", {
+      rows: [{ matricula: "000124", email: "  OTHER@example.org  " }],
+    });
+    const config = {
+      opensAt: Date.now() - 10000,
+      closesAt: Date.now() + 3600000,
+      choices: ["chapa", "branco"],
+      members: [
+        {
+          name: "Pessoa Oficial",
+          role: "Presidência",
+          photo: "/integrantes/pessoa.webp",
+        },
+      ],
+      keyFingerprint: "a".repeat(64),
+      reviewed: true,
+      enabled: true,
+    };
+    await api(db, "adminConfigure", config);
+    assert.equal((await api(db, "publicInfo")).phase, "aberta");
+    const panel = await api(db, "adminList");
+    assert.equal(panel.config.enabled, true);
+    assert.equal(
+      panel.electors.find((x) => x.matricula === "000124").email,
+      "other@example.org",
+    );
+    await assert.rejects(() => api(db, "adminConfigure", config), /congelada/);
+  }));
+
+test("publish names and roles without any photo, separately from opening the election", () =>
+  isolated(async () => {
+    await db.exec("update caec_private.election set enabled=false, members='[]'");
+    await claims(db, "coordinator");
+    await api(db, "adminSaveMembers", { expectedMembers: [], members: [{name:" Pessoa Teste ",role:"Secretaria"}] });
+    const info=await api(db,"publicInfo");
+    assert.equal(info.phase,"fechada");
+    assert.deepEqual(info.members,[{name:"Pessoa Teste",role:"Secretaria",photo:""}]);
+    await assert.rejects(()=>api(db,"adminSaveMembers",{expectedMembers:[],members:info.members}),/composição mudou/);
+  }));
+test("photo upload policy requires coordinator MFA; existing and removed references are protected",()=>
+  isolated(async()=>{
+    await db.exec("update caec_private.election set enabled=false, members='[]'");
+    const path="01234567-89ab-4cde-8fab-0123456789ab.jpg";
+    await claims(db,"reviewer");
+    assert.equal((await db.query("select public.caec_can_manage_photos() as ok")).rows[0].ok,false);
+    await claims(db,"coordinator","aal1");
+    assert.equal((await db.query("select public.caec_can_manage_photos() as ok")).rows[0].ok,false);
+    await claims(db,"coordinator");
+    await db.query("insert into storage.objects values('caec-integrantes',$1)",[path]);
+    const members=[{name:"Pessoa",role:"Cargo",photo:`storage:${path}`}];
+    await api(db,"adminSaveMembers",{expectedMembers:[],members});
+    assert.equal((await db.query("select public.caec_can_remove_photo($1) as ok",[path])).rows[0].ok,false);
+    await api(db,"adminSaveMembers",{expectedMembers:members,members:[{name:"Pessoa",role:"Cargo"}]});
+    assert.equal((await db.query("select public.caec_can_remove_photo($1) as ok",[path])).rows[0].ok,true);
+  }));
+test("editor rejects changes after enable",()=>
+  isolated(async()=>{
+    await claims(db,"coordinator");
+    await assert.rejects(()=>api(db,"adminSaveMembers",{expectedMembers:[],members:[{name:"Pessoa",role:"Cargo"}]}),/congelada/);
+  }));
+test("editor validation describes exact missing field",()=>
+  isolated(async()=>{
+    await db.exec("update caec_private.election set enabled=false, members='[]'");
+    await claims(db,"coordinator");
+    await assert.rejects(()=>api(db,"adminSaveMembers",{expectedMembers:[],members:[{name:"",role:"Cargo"}]}),/nome do integrante 1/);
+  }));
+
+test("editor refuses external photo URLs",()=>
+  isolated(async()=>{
+    await db.exec("update caec_private.election set enabled=false, members='[]'");
+    await claims(db,"coordinator");
+    await assert.rejects(()=>api(db,"adminSaveMembers",{expectedMembers:[],members:[{name:"Pessoa",role:"Cargo",photo:"https://example.org/foto.jpg"}]}),/fotografia do integrante 1/);
+  }));

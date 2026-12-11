@@ -1,24 +1,25 @@
 {
   "name": "eleicoes-caec",
   "private": true,
-  "version": "2.1.0",
+  "version": "3.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test functions/policy.test.cjs functions/security.test.cjs",
-    "test:emulator": "node scripts/emulator-test.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "test:postgres": "node --test tests/postgres.integration.cjs",
+    "test:ui": "playwright test",
     "lint": "eslint .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "check:edge": "tsc -p tsconfig.edge.json",
+    "format": "prettier --write ."
   },
   "dependencies": {
-    "firebase": "^11.10.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "jspdf": "^3.0.3",
-    "qrcode": "^1.5.4"
+    "jspdf": "^4.0.0",
+    "qrcode": "^1.5.4",
+    "@supabase/supabase-js": "^2.89.0"
   },
   "devDependencies": {
     "vite": "^6.3.5",
@@ -28,9 +29,14 @@
     "globals": "^16.0.0",
     "eslint-plugin-react": "^7.37.0",
     "eslint-plugin-react-hooks": "^5.2.0",
-    "prettier": "^3.6.0"
+    "prettier": "^3.6.0",
+    "@electric-sql/pglite": "^0.3.14",
+    "pg": "^8.16.3",
+    "@playwright/test": "^1.57.0",
+    "typescript": "^5.9.3",
+    "@types/deno": "^2.5.0"
   },
   "engines": {
-    "node": ">=22 <23"
+    "node": ">=22.18.0"
   }
 }

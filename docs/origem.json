@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/caecsertao/sistema_eleitoral.git",
+  "commit": "1580dfd1ed79b761beb73790629dfa68b67714e9",
+  "sourceVersion": "2.1.0",
+  "retrievedAt": "2026-12-11",
+  "zipAvailable": false,
+  "note": "CAEC-v2.1.zip não foi localizado pelos recursos disponíveis. Base recuperada diretamente do repositório indicado, cuja package.json declara 2.1.0. Não foi possível provar igualdade com o ZIP da conversa.",
+  "logoSHA256": "b39eeae9e02b8bc0f061d3e1f40ffe0b317d7632b75798fad728e64f24fbbebd"
+}

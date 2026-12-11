@@ -1,9 +1,0 @@
-# Privacidade e retenção de dados (minuta para aprovação da comissão)
-
-Finalidade: verificar identidade e vínculo acadêmico, impedir dupla participação, fornecer comprovante e apurar resultados. Dados: nome, matrícula, e-mail, identificador de autenticação, arquivo PDF e estado de participação; além de eventos administrativos e limites de uso. A cédula armazenada contém ciphertext, mas a arquitetura não oferece anonimato verificável. Não solicite documentos além do mínimo previsto em edital.
-
-Antes da coleta, a comissão deve identificar o controlador, contato para solicitações, fundamento aplicável, destinatários, prazo de retenção, política de compartilhamento e critérios de descarte, em conformidade com as normas institucionais e a LGPD. Esta minuta não substitui análise jurídica ou política publicada.
-
-Restrinja a pasta Drive e IAM aos responsáveis. Não compartilhe link público, não envie PDFs por e-mail pessoal, GitHub ou ferramentas de desenvolvimento. Use ambiente isolado e dados sintéticos nos testes. Verifique PDFs com ferramenta antimalware autorizada em ambiente seguro; a validação do arquivo implementada não é detecção de malware.
-
-Ao término do prazo aprovado (incluindo recursos e obrigações de guarda), inventarie e exclua PDFs recusados, substituídos e órfãos, dados de `electors`, `accounts`, `emailIndex`, `receipts`, `rateLimits`, contas de teste e exportações que não devam ser retidas. Excluir recibos encerra a verificação online; informe esse prazo aos eleitores. Preserve apenas os registros obrigatórios, ata e resultados agregados conforme edital. Revogue acesso de administradores, tokens OAuth e permissões Drive quando não forem mais necessários. Trate backups e logs no mesmo plano. Não há descarte automático nesta versão: a comissão deve executar e registrar a limpeza autorizada.
