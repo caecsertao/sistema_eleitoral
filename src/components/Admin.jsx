@@ -183,17 +183,33 @@ export default function Admin({
           <small>
             {v.matricula} | {v.status} {v.voted ? c.conditionalVoting ? "| Voto recebido" : "| Participou" : ""}
           </small>
-          {v.fileId && (
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href={
-                "https://drive.google.com/open?id=" +
-                encodeURIComponent(v.fileId)
-              }
-            >
-              Abrir PDF no Drive
-            </a>
+          {v.fileId && !demo && (role==="coordinator"||role==="reviewer") && (
+            <button type="button" className="link" disabled={busy} onClick={()=>{
+              const tab=window.open("about:blank","_blank");
+              if(tab){tab.opener=null;tab.document.title="Comprovante acadêmico";tab.document.body.textContent="Carregando comprovante...";}
+              run(async()=>{
+                let url;
+                try {
+                  const {data,error}=await supabase.auth.getSession();
+                  if(error||!data.session)throw Error("Entre novamente na conta da comissão.");
+                  const response=await fetch(import.meta.env.VITE_SUPABASE_URL+"/functions/v1/commission-document",{
+                    method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:import.meta.env.VITE_SUPABASE_ANON_KEY,Authorization:"Bearer "+data.session.access_token},
+                    body:JSON.stringify({matricula:v.matricula})
+                  });
+                  if(!response.ok){const detail=await response.json().catch(()=>({}));throw Error(detail.error||"Não foi possível abrir o comprovante.");}
+                  if(!response.headers.get("content-type")?.startsWith("application/pdf"))throw Error("Resposta inválida.");
+                  const blob=await response.blob();
+                  if(blob.size>5*1024*1024)throw Error("Comprovante excede o limite.");
+                  url=URL.createObjectURL(blob);
+                  if(tab&&!tab.closed)tab.location.replace(url);
+                  else {
+                    const link=document.createElement("a");
+                    link.href=url;link.download="comprovante.pdf";link.click();
+                  }
+                  setTimeout(()=>URL.revokeObjectURL(url),60000);
+                } catch(e){if(url)URL.revokeObjectURL(url);if(tab&&!tab.closed)tab.close();throw e;}
+              });
+            }}>Visualizar PDF</button>
           )}
           {(role === "reviewer" || (c.conditionalVoting && role === "coordinator")) && v.status === "pending" && (!c.conditionalVoting || v.voted) && (
             <div className="actions">

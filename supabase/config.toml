@@ -23,3 +23,6 @@ verify_jwt = false
 
 [functions.commission-create]
 verify_jwt = false
+
+[functions.commission-document]
+verify_jwt = false
