@@ -44,35 +44,45 @@ async function driveToken() {
   return data.access_token as string;
 }
 async function ensurePrivateFolder(token: string) {
-  const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(env("DRIVE_FOLDER_ID"))}?fields=id,mimeType,trashed,permissions(type,emailAddress,role)`,
-    {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(15000),
-    },
-  );
-  if (!res.ok) throw Error("Pasta privada indisponível.");
-  const data = await res.json();
-  const allowed = new Set(
-    env("DRIVE_ALLOWED_EMAILS")
-      .split(",")
-      .map((v) => v.trim().toLowerCase())
-      .filter(Boolean),
-  );
-  if (
-    data.trashed ||
-    data.mimeType !== "application/vnd.google-apps.folder" ||
-    !Array.isArray(data.permissions) ||
-    !data.permissions.length ||
-    data.permissions.some(
-      (p: { type: string; emailAddress?: string; role: string }) =>
-        p.type !== "user" ||
-        !p.emailAddress ||
-        !allowed.has(p.emailAddress.toLowerCase()) ||
-        !["owner", "reader", "writer"].includes(p.role),
-    )
-  )
-    throw Error("Permissões da pasta precisam ser corrigidas.");
+  const folder = encodeURIComponent(env("DRIVE_FOLDER_ID"));
+  const headers = { Authorization: `Bearer ${token}` };
+  const get = async (path: string) => {
+    const res = await fetch("https://www.googleapis.com/drive/v3/" + path, {
+      headers, signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw Error("Pasta privada indisponível.");
+    return await res.json();
+  };
+  const data = await get(`files/${folder}?fields=id,mimeType,trashed,ownedByMe,driveId,capabilities(canAddChildren)`);
+  if (data.trashed || data.mimeType !== "application/vnd.google-apps.folder" ||
+      data.driveId || data.ownedByMe !== true || data.capabilities?.canAddChildren !== true)
+    throw Error("A pasta precisa pertencer à conta Google da integração e permitir arquivos.");
+  const account = await get("about?fields=user(permissionId,emailAddress)");
+  const ownerId = account.user?.permissionId;
+  if (typeof ownerId !== "string" || !ownerId) throw Error("Pasta privada indisponível.");
+  const reviewers = await rpc("caec_drive_reviewers", {}, service, service);
+  if (!Array.isArray(reviewers) || reviewers.some((e: unknown) => typeof e !== "string"))
+    throw Error("Não foi possível consultar os responsáveis autorizados.");
+  const allowed = new Set(reviewers.map((e: string) => e.trim().toLowerCase()));
+  // Check all actual permissions, including published views; never grant access here.
+  let next = "", pages = 0, hasOwner = false;
+  do {
+    if (++pages > 20) throw Error("Não foi possível conferir todas as permissões da pasta.");
+    const params = new URLSearchParams({fields:"nextPageToken,permissions(id,type,emailAddress,role,deleted,view,pendingOwner)",pageSize:"100",includePermissionsForView:"published"});
+    if (next) params.set("pageToken", next);
+    const acl = await get(`files/${folder}/permissions?${params}`);
+    if (!Array.isArray(acl.permissions)) throw Error("Não foi possível conferir todas as permissões da pasta.");
+    for (const p of acl.permissions) {
+      if (p.type !== "user" || p.view || p.pendingOwner || p.deleted)
+        throw Error("A pasta do Drive possui compartilhamento incompatível. A comissão deve mantê-la restrita.");
+      if (p.role === "owner" && p.id === ownerId) { hasOwner = true; continue; }
+      if (!["reader","commenter","writer"].includes(p.role) || typeof p.emailAddress !== "string" ||
+          !allowed.has(p.emailAddress.trim().toLowerCase()))
+        throw Error("A pasta do Drive está compartilhada com conta não autorizada a revisar documentos.");
+    }
+    next = acl.nextPageToken || "";
+  } while (next);
+  if (!hasOwner) throw Error("Não foi possível confirmar o proprietário da pasta.");
 }
 async function upload(token: string, attempt: string, bytes: Uint8Array) {
   const boundary = "caec" + crypto.randomUUID();
@@ -186,7 +196,7 @@ Deno.serve(async (req) => {
     return response(await session("finish",{attempt,fileId}));
   } catch (error) {
     // Only predetermined, non-sensitive errors can leave the function.
-    const safe = new Set(["Drive indisponível.","Pasta privada indisponível.","Permissões da pasta precisam ser corrigidas.","Falha no envio ao Drive.","PDF inválido.","Verificação indisponível.","Chave eleitoral divergente.","Opção inválida.","Operação recusada pelo banco. Atualize a situação antes de tentar novamente."]);
+    const safe = new Set(["A pasta precisa pertencer à conta Google da integração e permitir arquivos.","Não foi possível consultar os responsáveis autorizados.","Não foi possível conferir todas as permissões da pasta.","A pasta do Drive possui compartilhamento incompatível. A comissão deve mantê-la restrita.","A pasta do Drive está compartilhada com conta não autorizada a revisar documentos.","Não foi possível confirmar o proprietário da pasta.","Drive indisponível.","Pasta privada indisponível.","Permissões da pasta precisam ser corrigidas.","Falha no envio ao Drive.","PDF inválido.","Verificação indisponível.","Chave eleitoral divergente.","Opção inválida.","Operação recusada pelo banco. Atualize a situação antes de tentar novamente."]);
     const message = error instanceof Error && safe.has(error.message) ? error.message : "Não foi possível concluir. Confira os dados e a disponibilidade da eleição.";
     console.warn("electoral-voter:", message);
     return response({error:attempt ? message+" O envio não foi confirmado. Retome no mesmo navegador após cinco minutos." : message},400);
