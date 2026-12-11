@@ -61,8 +61,10 @@ function App() {
     setVoter(v);
     if (v?.voted) setPage("receipt");
     else if (v?.status === "approved" || (i.conditionalVoting && v?.status === "pending")) setPage("ballot");
-    else if (v?.status === "pending" || v?.status === "uploading")
-      setPage("pending");
+    else if (v?.status === "uploading") {
+      setName(v.name || ""); setMat(v.matricula || ""); setPage("identity");
+      setError("O envio anterior do PDF não foi confirmado. Anexe o documento novamente e tente após cinco minutos do último envio.");
+    } else if (v?.status === "pending") setPage("pending");
     else setPage("identity");
   };
   useEffect(() => {
@@ -209,18 +211,14 @@ function App() {
         )}
         {page === "pending" && (
           <>
-            <h1>Documento em análise</h1>
-            <p className="muted">
-              A comissão eleitoral precisa verificar seu vínculo acadêmico antes
-              de liberar o voto. Mantenha este navegador para continuar.
-            </p>
-            {voter?.verificationCode && <p className="fine">Código de conferência: <b>{voter.verificationCode}</b>. Informe-o à comissão pelo canal institucional de contato. Não compartilhe o acesso ao seu navegador.</p>}
+            <h1>Retomar participação</h1>
+            <p className="muted">Não foi possível confirmar a situação do documento. Consulte novamente para continuar. Não envie códigos à comissão.</p>
             <button
               className="primary"
               disabled={busy}
               onClick={() => run(refresh)}
             >
-              Atualizar situação
+              Retomar votação
             </button>
           </>
         )}
