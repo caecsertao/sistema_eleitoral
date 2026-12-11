@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { demo, call, supabase } from "../api";
 import SlateEditor from "./SlateEditor";
 import TallyPanel from "./TallyPanel";
+import ParticipationList from "./ParticipationList";
 import CommissionMembers from "./CommissionMembers";
 export default function Admin({
   panel,
@@ -249,6 +250,7 @@ export default function Admin({
         </article>
       ))}
       {role==="coordinator" && <CommissionMembers members={panel.commission||[]} busy={busy} run={run} onReload={onReload} onMessage={onMessage}/>}
+      {!demo && role==="coordinator" && <ParticipationList panel={panel} busy={busy} run={run}/>}
       <TallyPanel panel={panel} result={result} busy={busy} run={run} onResult={onResult} onMessage={onMessage}/>
       {role === "coordinator" && c.enabled && !c.closed && (
         <button className="secondary" disabled={busy} onClick={()=>{if(window.confirm("Encerrar definitivamente a votação?"))action("adminClose",{});}}>Encerrar eleição</button>
