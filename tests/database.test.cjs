@@ -393,3 +393,42 @@ test("optional roster blocks unknown registration only when enabled",()=>isolate
   await db.exec("set role service_role");
   await assert.rejects(()=>db.query("select public.caec_voter_session($1,$2,$3::jsonb)",["begin","f".repeat(64),JSON.stringify({matricula:"99999999",name:"Nova Pessoa"})]),/lista eleitoral/);
 }));
+
+test("provisional votes can be cast without waiting; only approved ballots reach tally",()=>isolated(async()=>{
+  await db.exec("update caec_private.election set conditional_voting=true");
+  const submit=async(mat,hash)=>{
+    await db.exec("reset role; set role service_role");
+    const session=async(action,data={})=>(await db.query("select public.caec_voter_session($1,$2,$3::jsonb) as result",[action,hash,JSON.stringify(data)])).rows[0].result;
+    const {attempt}=await session("begin",{matricula:mat,name:"Pessoa Teste"});
+    await session("finish",{attempt,fileId:"file123"});
+    const payload={ciphertext:"A".repeat(512),fingerprint:"a".repeat(64)};
+    const first=await session("cast",payload), retry=await session("cast",payload);
+    assert.equal(first.receipt,retry.receipt);
+    assert.equal(retry.already,true);
+    return first.receipt;
+  };
+  const accepted=await submit("000201","a".repeat(64)), refused=await submit("000202","b".repeat(64));
+  await db.exec("reset role");
+  assert.equal((await db.query("select count(*)::int n from caec_private.ballots")).rows[0].n,0);
+  await claims(db,null,"aal1","anon");
+  assert.deepEqual(await api(db,"verifyReceipt",{code:accepted}),{valid:true,status:"pending"});
+  await claims(db,"coordinator");
+  assert.equal((await api(db,"adminList")).electors.some(v=>v.ciphertext),false);
+  await api(db,"adminClose");
+  await claims(db,"tally");
+  await db.exec("savepoint before_review");
+  await assert.rejects(()=>api(db,"adminResults"),/aguardando análise/);
+  await db.exec("rollback to before_review");
+  await claims(db,"coordinator");
+  await api(db,"adminReview",{matricula:"000201",approve:true,identityConfirmed:true});
+  await api(db,"adminReview",{matricula:"000202",approve:false});
+  await claims(db,"tally");
+  const result=await api(db,"adminResults");
+  assert.equal(result.total,1);
+  assert.equal((await api(db,"adminResults")).total,1);
+  await db.exec("reset role");
+  assert.equal((await db.query("select count(*)::int n from caec_private.provisional_ballots")).rows[0].n,0);
+  await claims(db,null,"aal1","anon");
+  assert.deepEqual(await api(db,"verifyReceipt",{code:accepted}),{valid:true,status:"approved"});
+  assert.deepEqual(await api(db,"verifyReceipt",{code:refused}),{valid:true,status:"rejected"});
+}));
