@@ -178,20 +178,17 @@ Deno.serve(async (req) => {
     if (captcha.success !== true || captcha.hostname !== new URL(origin).hostname)
       return response({error:"Verificação expirada ou inválida. Tente novamente."},403);
     const bytes = pdfBytes(data.pdf);
-    const reserved = await session("begin",{name:data.name,matricula:data.matricula});
-    attempt = reserved.attempt;
     const token = await driveToken();
     await ensurePrivateFolder(token);
+    const reserved = await session("begin",{name:data.name,matricula:data.matricula});
+    attempt = reserved.attempt;
     const fileId = await upload(token, attempt!, bytes);
     return response(await session("finish",{attempt,fileId}));
-  } catch {
-    return response(
-      {
-        error: attempt
-          ? "Envio não confirmado. Atualize sua situação. A comissão pode reconciliar o envio antes de uma nova tentativa."
-          : "Não foi possível concluir. Confira os dados, a disponibilidade da eleição e sua situação.",
-      },
-      400,
-    );
+  } catch (error) {
+    // Only predetermined, non-sensitive errors can leave the function.
+    const safe = new Set(["Drive indisponível.","Pasta privada indisponível.","Permissões da pasta precisam ser corrigidas.","Falha no envio ao Drive.","PDF inválido.","Verificação indisponível.","Chave eleitoral divergente.","Opção inválida.","Operação recusada pelo banco. Atualize a situação antes de tentar novamente."]);
+    const message = error instanceof Error && safe.has(error.message) ? error.message : "Não foi possível concluir. Confira os dados e a disponibilidade da eleição.";
+    console.warn("electoral-voter:", message);
+    return response({error:attempt ? message+" O envio não foi confirmado. Retome no mesmo navegador após cinco minutos." : message},400);
   }
 });
