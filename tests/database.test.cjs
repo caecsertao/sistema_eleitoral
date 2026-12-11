@@ -432,3 +432,30 @@ test("provisional votes can be cast without waiting; only approved ballots reach
   assert.deepEqual(await api(db,"verifyReceipt",{code:accepted}),{valid:true,status:"approved"});
   assert.deepEqual(await api(db,"verifyReceipt",{code:refused}),{valid:true,status:"rejected"});
 }));
+
+test("commission invitation is one-time, email-bound and role-limited; revocation removes access",()=>isolated(async()=>{
+  const code="d".repeat(64);
+  const hash=require("node:crypto").createHash("sha256").update(code).digest("hex");
+  await claims(db,"coordinator");
+  await api(db,"adminInvite",{email:"other@example.org",role:"tally",codeHash:hash});
+  assert.equal((await api(db,"adminList")).commission.find(m=>m.email==="other@example.org").state,"invited");
+  await claims(db,"voter");
+  await db.exec("savepoint wrong_email");
+  await assert.rejects(()=>api(db,"acceptCommission",{code}),/Convite inválido/);
+  await db.exec("rollback to wrong_email");
+  await claims(db,"other");
+  assert.equal((await api(db,"adminAccess")).authorized,false);
+  await api(db,"acceptCommission",{code});
+  const panel=await api(db,"adminList");
+  assert.equal(panel.role,"tally");
+  assert.deepEqual(panel.electors,[]);
+  assert.deepEqual(panel.commission,[]);
+  assert.equal(panel.summary.received,0);
+  await db.exec("savepoint repeat_invite");
+  await assert.rejects(()=>api(db,"acceptCommission",{code}),/Convite inválido/);
+  await db.exec("rollback to repeat_invite");
+  await claims(db,"coordinator");
+  await api(db,"adminRevoke",{email:"other@example.org"});
+  await claims(db,"other");
+  assert.equal((await api(db,"adminAccess")).authorized,false);
+}));
