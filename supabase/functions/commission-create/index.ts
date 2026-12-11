@@ -1,3 +1,4 @@
+export {};
 // Passwords are never logged, returned, or stored outside Supabase Auth.
 const base=Deno.env.get("SUPABASE_URL")!;
 const anon=Deno.env.get("SUPABASE_ANON_KEY")!;
