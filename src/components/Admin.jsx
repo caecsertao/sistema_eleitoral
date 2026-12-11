@@ -1,12 +1,8 @@
 import React, { useState } from "react";
 import { demo, call, supabase } from "../api";
 import SlateEditor from "./SlateEditor";
-import { downloadEncryptedBallots } from "../services/export";
-const labels = {
-  chapa: "Emílio Baugart",
-  branco: "Voto em branco",
-  nulo: "Voto nulo",
-};
+import TallyPanel from "./TallyPanel";
+import CommissionMembers from "./CommissionMembers";
 export default function Admin({
   panel,
   result,
@@ -47,7 +43,7 @@ export default function Admin({
           <small>Eleitores cadastrados</small>
         </div>
         <div>
-          <b>{panel.electors.filter((v) => v.voted).length}</b>
+          <b>{panel.summary?.received ?? panel.electors.filter((v) => v.voted).length}</b>
           <small>Participações recebidas</small>
         </div>
         <div>
@@ -216,59 +212,10 @@ export default function Admin({
           )}
         </article>
       ))}
-      <h2>Apuração</h2>
-      <p className="fine">
-        Apenas o responsável pela apuração pode consultar as cédulas
-        criptografadas depois do encerramento definitivo pela coordenação.
-      </p>
+      {role==="coordinator" && <CommissionMembers members={panel.commission||[]} busy={busy} run={run} onReload={onReload} onMessage={onMessage}/>}
+      <TallyPanel panel={panel} result={result} busy={busy} run={run} onResult={onResult} onMessage={onMessage}/>
       {role === "coordinator" && c.enabled && !c.closed && (
-        <button
-          className="secondary"
-          disabled={busy}
-          onClick={() => {
-            if (window.confirm("Encerrar definitivamente a votação?"))
-              action("adminClose", {});
-          }}
-        >
-          Encerrar eleição
-        </button>
-      )}
-      {(role === "tally" || demo) && (
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              if (demo) {
-                onResult({
-                  counts: { chapa: 0, branco: 0, nulo: 0 },
-                  total: 0,
-                });
-                return;
-              }
-              downloadEncryptedBallots(await call("adminResults"));
-              onMessage(
-                "Cédulas criptografadas exportadas. Faça a apuração offline conforme o manual.",
-              );
-            })
-          }
-        >
-          Exportar cédulas para apuração
-        </button>
-      )}
-      {result && (
-        <div className="results">
-          {Object.entries(result.counts).map(([k, v]) => (
-            <div key={k}>
-              <span>{labels[k]}</span>
-              <b>{v}</b>
-            </div>
-          ))}
-          <div>
-            <b>Total</b>
-            <b>{result.total}</b>
-          </div>
-        </div>
+        <button className="secondary" disabled={busy} onClick={()=>{if(window.confirm("Encerrar definitivamente a votação?"))action("adminClose",{});}}>Encerrar eleição</button>
       )}
     </>
   );

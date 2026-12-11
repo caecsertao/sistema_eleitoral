@@ -419,3 +419,24 @@ footer {
 .member-error{color:#922f2f;font-size:12px}.member-fields [aria-invalid=true]{outline:1px solid #b34040}.member-empty{padding:22px 12px;background:var(--paper);color:var(--muted);font-size:13px}.editor-actions{display:flex;gap:10px}.editor-actions button{flex:1}.crop-editor,.member-preview{background:#f0f0f3;padding:20px;margin:20px 0}.crop-editor canvas{display:block;max-width:100%;margin:auto;background:#ddd}.crop-editor label{margin:10px 0}.crop-editor input[type=range]{padding:4px!important;accent-color:var(--blue)}.member-preview h3{font-size:24px;margin:8px 0 0}.member-preview .members{padding-bottom:0}
 @media(max-width:480px){.member-row{grid-template-columns:22px 72px minmax(0,1fr);gap:8px}.editor-actions{flex-direction:column;gap:0}.member-heading{align-items:flex-start}.member-tools button{padding:7px}.member-tools .remove-member{font-size:11px}}
 .member-count{display:block;margin-top:3px}
+
+/* Material-style dropdown: consistent with Google controls. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 2px;
+  padding: 10px 42px 10px 12px;
+  color: inherit;
+  font: inherit;
+  background-color: #eeeef0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%235f6368' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 24px 24px;
+}
+select:focus-visible {outline: 2px solid #18258b;outline-offset: 2px;}
+select:disabled {opacity: .6;}
