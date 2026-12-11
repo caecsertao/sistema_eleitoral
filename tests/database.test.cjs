@@ -68,14 +68,14 @@ test("forged metadata grants no administrative access", () =>
     });
     await assert.rejects(() => api(db, "adminList"), /Acesso restrito/);
   }));
-test("commission aal1 session cannot access list despite valid role", () =>
+test("commission password session accesses list with valid role", () =>
   isolated(async () => {
     await claims(db, "coordinator", "aal1");
     assert.deepEqual(await api(db, "adminAccess"), {
       authorized: true,
       mfa: false,
     });
-    await assert.rejects(() => api(db, "adminList"), /MFA/);
+    assert.equal((await api(db,"adminList")).role,"coordinator");
   }));
 test("reviewer cannot export, tally cannot see elector identities", () =>
   isolated(async () => {
@@ -303,14 +303,14 @@ test("publish names and roles without any photo, separately from opening the ele
     assert.deepEqual(info.members,[{name:"Pessoa Teste",role:"Secretaria",photo:""}]);
     await assert.rejects(()=>api(db,"adminSaveMembers",{expectedMembers:[],members:info.members}),/composição mudou/);
   }));
-test("photo upload policy requires coordinator MFA; existing and removed references are protected",()=>
+test("photo upload policy requires confirmed coordinator; references remain protected",()=>
   isolated(async()=>{
     await db.exec("update caec_private.election set enabled=false, members='[]'");
     const path="01234567-89ab-4cde-8fab-0123456789ab.jpg";
     await claims(db,"reviewer");
     assert.equal((await db.query("select public.caec_can_manage_photos() as ok")).rows[0].ok,false);
     await claims(db,"coordinator","aal1");
-    assert.equal((await db.query("select public.caec_can_manage_photos() as ok")).rows[0].ok,false);
+    assert.equal((await db.query("select public.caec_can_manage_photos() as ok")).rows[0].ok,true);
     await claims(db,"coordinator");
     await db.query("insert into storage.objects values('caec-integrantes',$1)",[path]);
     const members=[{name:"Pessoa",role:"Cargo",photo:`storage:${path}`}];

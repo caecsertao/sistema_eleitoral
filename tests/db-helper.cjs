@@ -9,7 +9,7 @@ create table storage.objects(bucket_id text references storage.buckets(id),name 
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated;
 grant select,insert,delete on storage.objects to authenticated;
-create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,is_anonymous boolean default false);
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
 create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
 grant usage on schema public,auth to anon,authenticated,service_role;
@@ -26,7 +26,7 @@ const migrationsDir = path.join(__dirname, "../supabase/migrations");
 const migration = fs.readdirSync(migrationsDir).filter(f=>f.endsWith(".sql")).sort().map(f=>fs.readFileSync(path.join(migrationsDir,f),"utf8")).join("\n");
 async function seed(db) {
   for (const [role, id] of Object.entries(ids))
-    await db.query("insert into auth.users values($1,$2,now())", [
+    await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())", [
       id,
       `${role}@example.org`,
     ]);

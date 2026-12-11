@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { demo, call, supabase, logout, watch, enrollTotp } from "../api";
+import { demo, call, supabase, logout, watch } from "../api";
 import Admin from "./Admin";
 
 export default function Commission() {
@@ -42,10 +42,6 @@ export default function Commission() {
         if (!current()) return;
         if (!access.authorized) {
           setStage("denied");
-          return;
-        }
-        if (!access.mfa) {
-          setStage("mfa");
           return;
         }
         const data = await call("adminList");
@@ -151,32 +147,6 @@ export default function Commission() {
             <h1>Acesso não autorizado</h1>
             <p className="muted">
               Esta conta não possui autorização administrativa válida.
-            </p>
-          </>
-        )}
-        {stage === "mfa" && (
-          <>
-            <h1>Verificação de segurança</h1>
-            <p className="muted">
-              A autenticação por aplicativo TOTP é obrigatória para acessar o
-              painel.
-            </p>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await enrollTotp();
-                  await reload();
-                  setStage("authorized");
-                })
-              }
-            >
-              Configurar ou verificar MFA
-            </button>
-            <p className="fine">
-              Use o código do seu aplicativo autenticador para elevar esta
-              sessão.
             </p>
           </>
         )}
