@@ -516,3 +516,17 @@ test("official election cannot be reset through test lifecycle",()=>isolated(asy
  await claims(db,"coordinator");
  await assert.rejects(()=>api(db,"adminResetTest",{confirmation:"REINICIAR TESTE"}),/Somente uma eleição de teste/);
 }));
+
+test("Drive authorization is limited to confirmed coordinators and reviewers",()=>isolated(async()=>{
+ await claims(db,"coordinator");
+ await db.exec("savepoint denied_drive_list");
+ await assert.rejects(()=>db.query("select public.caec_drive_reviewers()"),/permission denied/);
+ await db.exec("rollback to denied_drive_list");
+ await db.exec("reset role; set role service_role");
+ const read=async()=>(await db.query("select public.caec_drive_reviewers() as emails")).rows[0].emails;
+ assert.deepEqual(await read(),["coordinator@example.org","reviewer@example.org"]);
+ await db.exec("reset role");
+ await db.exec("delete from caec_private.admins where role='reviewer'");
+ await db.exec("set role service_role");
+ assert.deepEqual(await read(),["coordinator@example.org"]);
+}));
