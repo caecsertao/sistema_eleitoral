@@ -250,8 +250,9 @@ export default function Admin({
         </article>
       ))}
       {role==="coordinator" && <CommissionMembers members={panel.commission||[]} busy={busy} run={run} onReload={onReload} onMessage={onMessage}/>}
-      {!demo && role==="coordinator" && <ParticipationList panel={panel} busy={busy} run={run}/>}
-      <TallyPanel panel={panel} result={result} busy={busy} run={run} onResult={onResult} onMessage={onMessage}/>
+      <TallyPanel panel={panel} result={result} busy={busy} run={run} onResult={onResult} onMessage={onMessage}>
+        {!demo && role==="coordinator" && <ParticipationList panel={panel} busy={busy} run={run}/>}
+      </TallyPanel>
       {role === "coordinator" && c.enabled && !c.closed && (
         <button className="secondary" disabled={busy} onClick={()=>{if(window.confirm("Encerrar definitivamente a votação?"))action("adminClose",{});}}>Encerrar eleição</button>
       )}
