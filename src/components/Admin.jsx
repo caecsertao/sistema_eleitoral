@@ -215,7 +215,7 @@ export default function Admin({
                     if (error) throw Error(error.message);
                     await onReload();
                   });
-                }
+                }}
               >
                 Aprovar
               </button>
