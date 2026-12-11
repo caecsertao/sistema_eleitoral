@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { demo, call, login, logout, watch, readPdf } from "./api";
+import { demo, call, readPdf } from "./api";
+import { voterCall, hasVoterSession, clearVoterSession } from "./services/voterSession";
+import Captcha from "./components/Captcha";
 import { downloadReceipt } from "./receipt";
 import "./style.css";
 import Commission from "./components/Commission";
@@ -25,7 +27,8 @@ const mockInfo = {
 const verifyCode = new URLSearchParams(location.search).get("verificar");
 function App() {
   const [page, setPage] = useState(verifyCode ? "verify" : "identity"),
-    [user, setUser] = useState(null),
+    [captcha, setCaptcha] = useState(""),
+    [captchaReset, setCaptchaReset] = useState(0),
     [info, setInfo] = useState(demo ? mockInfo : null),
     [voter, setVoter] = useState(null),
     [name, setName] = useState(""),
@@ -52,7 +55,7 @@ function App() {
   };
   const refresh = async () => {
     if (demo) return;
-    const [i, v] = await Promise.all([call("publicInfo"), call("me")]);
+    const [i, v] = await Promise.all([call("publicInfo"), voterCall("me")]);
     setInfo(i);
     setVoter(v);
     if (v?.voted) setPage("receipt");
@@ -75,19 +78,7 @@ function App() {
         .catch((e) => setError(e.message));
       return;
     }
-    return watch(async (u) => {
-      setUser(u);
-      setVoter(null);
-      if (!u) {
-        setPage("identity");
-        return;
-      }
-      try {
-        await refresh();
-      } catch (e) {
-        setError(e.message);
-      }
-    });
+    if (hasVoterSession()) refresh().catch(e => setError(e.message));
   }, []);
   const go = (p) => {
     setError("");
@@ -98,6 +89,7 @@ function App() {
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
+      if (!captcha) throw Error("Confirme que você não é um robô.");
       const pdf = await readPdf(file);
       if (!/^\d{5,20}$/.test(mat.trim()) || name.trim().length < 3)
         throw Error("Confira nome e matrícula.");
@@ -106,8 +98,12 @@ function App() {
         go("ballot");
         return;
       }
-      await call("submitDocument", { name, matricula: mat, pdf });
-      go("pending");
+      try {
+        const res = await voterCall("submitDocument", { name: name.trim(), matricula: mat.trim(), pdf, captcha });
+        setVoter({name:name.trim(),matricula:mat.trim(),status:"pending",verificationCode:res.verificationCode});
+        setFile(null);
+        go("pending");
+      } finally { setCaptchaReset(n=>n+1); }
     });
   };
   const vote = () =>
@@ -116,7 +112,7 @@ function App() {
       if (demo) {
         setVoter({ ...voter, voted: true, receipt: "DEMO SEM VALIDADE" });
       } else {
-        const res = await call("castVote", { choice });
+        const res = await voterCall("castVote", { choice });
         setVoter({ ...voter, voted: true, receipt: res.receipt });
       }
       setChoice("");
@@ -159,15 +155,6 @@ function App() {
             <p className="muted">
               Informe seus dados acadêmicos para participar da eleição
             </p>
-            {!demo && !user ? (
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => run(login)}
-              >
-                Entrar com Google
-              </button>
-            ) : (
               <form onSubmit={submit}>
                 <label>
                   Nome completo
@@ -209,11 +196,12 @@ function App() {
                   autorizados. A escolha do voto não constará no comprovante de
                   participação.
                 </p>
-                <button className="primary" disabled={busy}>
+                <Captcha onToken={setCaptcha} reset={captchaReset} />
+                <button className="primary" disabled={busy || !captcha}>
                   Continuar
                 </button>
               </form>
-            )}
+              {!demo && hasVoterSession() && <button className="link" disabled={busy} onClick={()=>run(refresh)}>Consultar envio anterior</button>}
           </>
         )}
         {page === "pending" && (
@@ -221,8 +209,9 @@ function App() {
             <h1>Documento em análise</h1>
             <p className="muted">
               A comissão eleitoral precisa verificar seu vínculo acadêmico antes
-              de liberar o voto.
+              de liberar o voto. Mantenha este navegador para continuar.
             </p>
+            {voter?.verificationCode && <p className="fine">Código de conferência: <b>{voter.verificationCode}</b>. Informe-o à comissão pelo canal institucional de contato. Não compartilhe o acesso ao seu navegador.</p>}
             <button
               className="primary"
               disabled={busy}
@@ -339,7 +328,8 @@ function App() {
               className="secondary"
               onClick={() =>
                 run(async () => {
-                  if (!demo) await logout();
+                  if (!demo) clearVoterSession();
+                  setCaptchaReset(n=>n+1);
                   setVoter(null);
                   setName("");
                   setMat("");
@@ -367,11 +357,7 @@ function App() {
             </p>
           </>
         )}
-        {user && page !== "receipt" && (
-          <button className="link exit" onClick={() => run(logout)}>
-            Sair da conta
-          </button>
-        )}
+
       </main>
       <footer>Centro Acadêmico de Engenharia Civil</footer>
     </>

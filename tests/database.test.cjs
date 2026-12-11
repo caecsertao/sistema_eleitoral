@@ -337,3 +337,29 @@ test("editor refuses external photo URLs",()=>
     await claims(db,"coordinator");
     await assert.rejects(()=>api(db,"adminSaveMembers",{expectedMembers:[],members:[{name:"Pessoa",role:"Cargo",photo:"https://example.org/foto.jpg"}]}),/fotografia do integrante 1/);
   }));
+
+test("accountless session requires independent approval and casts exactly once",()=>isolated(async()=>{
+  const hash="d".repeat(64);
+  const session=async(action,data={})=>(await db.query("select public.caec_voter_session($1,$2,$3::jsonb) as result",[action,hash,JSON.stringify(data)])).rows[0].result;
+  await db.exec("insert into caec_private.electors(matricula,email) values('000126','session@example.org')");
+  await db.exec("set role service_role");
+  const {attempt}=await session("begin",{matricula:"000126",name:"Pessoa Sessão"});
+  await session("finish",{attempt,fileId:"file123"});
+  await db.exec("savepoint before_approval");
+  await assert.rejects(()=>session("cast",{ciphertext:"A".repeat(512),fingerprint:"a".repeat(64)}),/não habilitado/);
+  await db.exec("rollback to before_approval");
+  await claims(db,"reviewer");
+  await db.exec("savepoint direct_approval");
+  await assert.rejects(()=>api(db,"adminReview",{matricula:"000126",approve:true}),/Confirme a identidade/);
+  await db.exec("rollback to direct_approval");
+  await db.query("select public.caec_confirm_voter($1,$2)",["000126",hash.slice(0,12).toUpperCase()]);
+  await db.exec("reset role; set role service_role");
+  const data={ciphertext:"A".repeat(512),fingerprint:"a".repeat(64)};
+  const first=await session("cast",data), retry=await session("cast",data);
+  assert.equal(first.already,false); assert.equal(retry.already,true);
+  assert.equal(first.receipt,retry.receipt);
+  await db.exec("reset role");
+  assert.equal((await db.query("select count(*)::int as n from caec_private.ballots")).rows[0].n,1);
+  await claims(db,null,"aal1","anon");
+  await assert.rejects(()=>session("me"),/permission denied/);
+}));

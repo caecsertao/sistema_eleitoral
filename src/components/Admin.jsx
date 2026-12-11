@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { demo, call } from "../api";
+import { demo, call, supabase } from "../api";
 import MemberEditor from "./MemberEditor";
 import { downloadEncryptedBallots } from "../services/export";
 const labels = {
@@ -207,12 +207,15 @@ export default function Admin({
               <button
                 className="secondary"
                 disabled={busy}
-                onClick={() =>
-                  action("adminReview", {
-                    matricula: v.matricula,
-                    approve: true,
-                  })
-                }
+                onClick={() => {
+                  const code = window.prompt("Confira o PDF e confirme a identidade pelo contato oficial da lista. Digite o código de conferência recebido do eleitor por esse canal.");
+                  if (!code) return;
+                  run(async () => {
+                    const {error} = await supabase.rpc("caec_confirm_voter",{p_matricula:v.matricula,p_code:code});
+                    if (error) throw Error(error.message);
+                    await onReload();
+                  });
+                }}
               >
                 Aprovar
               </button>

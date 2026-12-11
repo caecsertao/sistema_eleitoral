@@ -1,3 +1,14 @@
+# Atualização — eleitor sem conta + CAPTCHA
+
+O eleitor preenche nome, matrícula, comprovante PDF (até 5 MB) e a caixa reCAPTCHA v2. Nenhum login Google é solicitado. A sessão privada é guardada neste navegador; não limpe os dados até baixar o comprovante. A comissão deve conferir a matrícula na lista oficial, verificar o PDF e receber o código de conferência por um contato institucional previamente conhecido antes de aprovar. O código não é a sessão nem revela o voto. O coordenador deve importar a lista de matrículas e contatos oficiais antes de habilitar a eleição; o revisor e o apurador têm papéis separados. Não basta possuir um PDF para comprovar identidade.
+
+## Configuração antes de publicar
+
+1. Registre reCAPTCHA v2, caixa “Não sou um robô”, para o domínio eleicoes-caec.web.app. Não é login Google. Insira a chave pública em VITE_RECAPTCHA_SITE_KEY na configuração local; configure RECAPTCHA_SECRET nos segredos da Edge Function no Supabase. Nunca coloque o segredo no GitHub ou no frontend. Sem chaves válidas o envio fica bloqueado.
+2. Com eleição desabilitada e após backup, aplique a migração 003. Publique a função electoral-voter (verify_jwt=false; autenticação própria por token de sessão aleatório, hash no banco). Preserve os segredos existentes do Drive, a origem permitida e a chave pública eleitoral.
+3. Teste a origem real, CAPTCHA inválido/expirado, upload privado, rejeição de matrícula alheia, conferência, votação única e recuperação do comprovante. O fluxo Google anterior permanece para compatibilidade até desativação explícita após homologação; não habilite a eleição antes de desativá-lo.
+4. Compile com VITE_MODE=production e publique somente Hosting. Não use chaves de teste reCAPTCHA em produção.
+
 # Atualização 3.1 — editor visual da chapa
 
 ## Atualizar uma instalação 3.0 já existente

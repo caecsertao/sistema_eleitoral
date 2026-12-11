@@ -17,3 +17,6 @@ enroll_enabled = true
 verify_enabled = true
 [functions.electoral]
 verify_jwt = false
+
+[functions.electoral-voter]
+verify_jwt = false
