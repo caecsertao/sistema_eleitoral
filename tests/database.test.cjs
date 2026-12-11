@@ -387,3 +387,9 @@ test("new voter can submit without prior roster or email and remains pending",()
   await db.exec("reset role");
   assert.equal((await db.query("select email from caec_private.electors where matricula='99999999'")).rows[0].email,null);
 }));
+
+test("optional roster blocks unknown registration only when enabled",()=>isolated(async()=>{
+  await db.exec("update caec_private.election set require_roster=true");
+  await db.exec("set role service_role");
+  await assert.rejects(()=>db.query("select public.caec_voter_session($1,$2,$3::jsonb)",["begin","f".repeat(64),JSON.stringify({matricula:"99999999",name:"Nova Pessoa"})]),/lista eleitoral/);
+}));
