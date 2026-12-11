@@ -363,3 +363,27 @@ test("accountless session requires independent approval and casts exactly once",
   await claims(db,null,"aal1","anon");
   await assert.rejects(()=>session("me"),/permission denied/);
 }));
+
+test("coordinator renames and adds independent slates; votes use stable IDs",()=>isolated(async()=>{
+  await db.exec("update caec_private.election set enabled=false");
+  await claims(db,"coordinator");
+  const extra="chapa-12345678-1234-1234-1234-123456789abc";
+  const slates=[{id:"chapa",name:"Novo nome",members:[{name:"Pessoa A",role:"Cargo"}]},{id:extra,name:"Outra chapa",members:[{name:"Pessoa B",role:"Cargo"}]}];
+  await api(db,"adminSaveSlates",{expectedSlates:null,slates});
+  const config=(await api(db,"adminList")).config;
+  assert.equal(config.slates[0].name,"Novo nome"); assert.equal(config.slates[1].members[0].name,"Pessoa B");
+  assert.deepEqual(config.choices,["chapa",extra]);
+  await api(db,"adminConfigure",{opensAt:Date.now()-1000,closesAt:Date.now()+3600000,choices:["chapa",extra,"branco"],keyFingerprint:"a".repeat(64),reviewed:true,enabled:true});
+  assert.deepEqual((await api(db,"publicInfo")).choices,["chapa",extra,"branco"]);
+  await assert.rejects(()=>api(db,"adminSaveSlates",{expectedSlates:config.slates,slates}),/congelada/);
+}));
+test("new voter can submit without prior roster or email and remains pending",()=>isolated(async()=>{
+  await db.exec("set role service_role");
+  const hash="e".repeat(64);
+  const session=async(action,data={})=>(await db.query("select public.caec_voter_session($1,$2,$3::jsonb) as result",[action,hash,JSON.stringify(data)])).rows[0].result;
+  const {attempt}=await session("begin",{matricula:"99999999",name:"Nova Pessoa"});
+  await session("finish",{attempt,fileId:"file123"});
+  assert.equal((await session("me")).status,"pending");
+  await db.exec("reset role");
+  assert.equal((await db.query("select email from caec_private.electors where matricula='99999999'")).rows[0].email,null);
+}));
