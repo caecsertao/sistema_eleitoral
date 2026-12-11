@@ -482,3 +482,37 @@ test("direct provisioning requires coordinator and service role, rejects duplica
   await db.exec("reset role");
   assert.equal((await db.query("select role from caec_private.admins where uid=$1",[uid])).rows[0].role,"tally");
 }));
+
+test("closed test can reopen before tally, and finalized test archives without mixing ballots",()=>isolated(async()=>{
+ await db.exec("update caec_private.election set conditional_voting=true,test_mode=true,closed=true");
+ await claims(db,"reviewer");
+ await db.exec("savepoint denied_reopen");
+ await assert.rejects(()=>api(db,"adminReopen",{closesAt:Date.now()+7200000,reason:"Teste autorizado"}),/Acesso restrito/);
+ await db.exec("rollback to denied_reopen");
+ await claims(db,"coordinator");
+ await api(db,"adminReopen",{closesAt:Date.now()+7200000,reason:"Teste autorizado"});
+ assert.equal((await api(db,"adminList")).config.closed,false);
+ await api(db,"adminClose");
+ await claims(db,"tally");
+ await api(db,"adminResults");
+ await claims(db,"coordinator");
+ await db.exec("savepoint finalized_reopen");
+ await assert.rejects(()=>api(db,"adminReopen",{closesAt:Date.now()+7200000,reason:"Teste autorizado"}),/apuração definitiva/);
+ await db.exec("rollback to finalized_reopen");
+ await db.exec("reset role");
+ await db.exec("insert into caec_private.ballots(ciphertext) values(repeat('A',512)); insert into caec_private.receipts(code) values(repeat('b',64)); update caec_private.electors set voted=true,receipt=repeat('b',64) where matricula='000123'");
+ await claims(db,"coordinator");
+ await api(db,"adminResetTest",{confirmation:"REINICIAR TESTE"});
+ const panel=await api(db,"adminList");
+ assert.equal(panel.config.enabled,false);assert.equal(panel.config.closed,false);assert.equal(panel.config.testMode,false);assert.equal(panel.config.finalized,false);
+ assert.equal(panel.summary.received,0);assert.equal(panel.electors.length,0);
+ await db.exec("reset role");
+ assert.equal((await db.query("select jsonb_array_length(encrypted_ballots) n from caec_private.test_run_archive")).rows[0].n,1);
+ assert.equal((await db.query("select count(*)::int n from caec_private.ballots")).rows[0].n,0);
+ assert.equal((await db.query("select count(*)::int n from caec_private.admins")).rows[0].n,3);
+}));
+test("official election cannot be reset through test lifecycle",()=>isolated(async()=>{
+ await db.exec("update caec_private.election set closed=true,test_mode=false");
+ await claims(db,"coordinator");
+ await assert.rejects(()=>api(db,"adminResetTest",{confirmation:"REINICIAR TESTE"}),/Somente uma eleição de teste/);
+}));
