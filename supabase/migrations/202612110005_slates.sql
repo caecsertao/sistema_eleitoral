@@ -94,10 +94,19 @@ begin
   if c.enabled or c.closed then raise exception 'Configuração congelada.'; end if;
   start_time:=to_timestamp((p_data->>'opensAt')::double precision/1000);end_time:=to_timestamp((p_data->>'closesAt')::double precision/1000);
   if start_time is null or end_time is null or not isfinite(start_time) or not isfinite(end_time) or start_time>=end_time then raise exception 'Horários inválidos.'; end if;
+  enabled_value:=coalesce((p_data->>'enabled')::boolean,false);
+  if c.slates is null then
   if jsonb_typeof(p_data->'choices') is distinct from 'array' or not((p_data->'choices') @> '["chapa"]') or jsonb_array_length(p_data->'choices')>3 then raise exception 'Opções inválidas.'; end if;
   if exists(select 1 from jsonb_array_elements_text(p_data->'choices') x where x not in ('chapa','branco','nulo')) or (select count(distinct x) from jsonb_array_elements_text(p_data->'choices') x)<>jsonb_array_length(p_data->'choices') then raise exception 'Opções inválidas.'; end if;
-  enabled_value:=coalesce((p_data->>'enabled')::boolean,false);
   member_value:=caec_private.validate_members(coalesce(p_data->'members',c.members),enabled_value);
+  else
+   if jsonb_typeof(p_data->'choices') is distinct from 'array' then raise exception 'Opções inválidas.'; end if;
+   select jsonb_agg(x->>'id' order by ord) into expected_choices from jsonb_array_elements(c.slates) with ordinality t(x,ord);
+   if not(p_data->'choices' @> expected_choices) or exists(select 1 from jsonb_array_elements_text(p_data->'choices') x where x not in ('branco','nulo') and not(expected_choices ? x)) or (select count(distinct x) from jsonb_array_elements_text(p_data->'choices') x)<>jsonb_array_length(p_data->'choices') then raise exception 'Opções inválidas.'; end if;
+   if enabled_value and exists(select 1 from jsonb_array_elements(c.slates) x where jsonb_array_length(x->'members')=0) then raise exception 'Cadastre os integrantes de todas as chapas.'; end if;
+   member_value:=c.slates->0->'members';
+  end if;
+  if enabled_value and coalesce((p_data->>'requireRoster')::boolean,c.require_roster) and not exists(select 1 from caec_private.electors) then raise exception 'Importe a lista de elegíveis ou desmarque a exigência.'; end if;
   if coalesce(p_data->>'keyFingerprint','') !~ '^[a-f0-9]{64}$' then raise exception 'Configure a impressão digital da chave pública.'; end if;
   if enabled_value and not coalesce((p_data->>'reviewed')::boolean,false) then raise exception 'Homologação pendente.'; end if;
   update caec_private.election set opens_at=start_time,closes_at=end_time,choices=p_data->'choices',members=member_value,key_fingerprint=p_data->>'keyFingerprint',reviewed=coalesce((p_data->>'reviewed')::boolean,false),enabled=enabled_value,require_roster=coalesce((p_data->>'requireRoster')::boolean,c.require_roster) where id=true;
@@ -112,6 +121,7 @@ begin
  elsif p_action='adminResults' then
   if not c.enabled or not c.reviewed or not c.closed then raise exception 'Apuração exige encerramento definitivo.'; end if;
   select jsonb_build_object('ciphertexts',coalesce(jsonb_agg(ciphertext order by id),'[]'),'total',count(*),'choices',c.choices,'keyFingerprint',c.key_fingerprint) into result from caec_private.ballots;
+  if c.slates is not null then result:=result||jsonb_build_object('slates',(select jsonb_agg(jsonb_build_object('id',x->>'id','name',x->>'name')) from jsonb_array_elements(c.slates) x)); end if;
  end if;
  insert into caec_private.audit(actor,action) values(u,p_action);
  return coalesce(result,'{"ok":true}'::jsonb);
