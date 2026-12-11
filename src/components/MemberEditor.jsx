@@ -29,7 +29,7 @@ function Crop({ file, onApply, onCancel }) {
     <div className="editor-actions"><button type="button" className="secondary" disabled={working} onClick={onCancel}>Cancelar</button><button type="button" className="primary" disabled={!image || working || !!error} onClick={async()=>{setWorking(true);try{onApply(await cropPortrait(image,zoom,x,y));}catch(e){setError(e.message);setWorking(false);}}}>Usar fotografia</button></div>
   </section>;
 }
-export default function MemberEditor({ members, busy, run, onReload, onMessage, onDirty, persist = true }) {
+export default function MemberEditor({ members, busy, run, onReload, onMessage, onDirty, persist = true, slateName = "Emílio Baugart", onPublish }) {
   const [list, setList] = useState(()=>members.map(newMember)), [base, setBase] = useState(members);
   const [errors,setErrors] = useState({}), [crop,setCrop] = useState(null), [preview,setPreview] = useState(false), [consent,setConsent] = useState(false), [dirty,setDirty] = useState(false);
   const drag = useRef(null), urls = useRef(new Set());
@@ -47,7 +47,7 @@ export default function MemberEditor({ members, busy, run, onReload, onMessage, 
       const photos=[];
         for(const m of list){const photo=m.blob&&persist?await uploadPortrait(m.blob):m.photo;photos.push({name:m.name.trim(),role:m.role.trim(),photo});}
         // Do not delete uploads if RPC response is lost; publication may have committed.
-        if(persist) await call("adminSaveMembers",{members:photos,expectedMembers:base});
+        if(persist) { if(onPublish) await onPublish(photos,base); else await call("adminSaveMembers",{members:photos,expectedMembers:base}); }
       const removed=base.map(m=>m.photo).filter(p=>p&&!photos.some(m=>m.photo===p));
       setBase(photos);setList(photos.map(newMember));setDirty(false);onDirty(false);setConsent(false);setErrors({});
       let warning="";
@@ -59,7 +59,7 @@ export default function MemberEditor({ members, busy, run, onReload, onMessage, 
   const comparable = (items) => JSON.stringify(items.map(({name,role,photo})=>[name,role,photo||""]));
   const conflicts=comparable(base)!==comparable(members)&&persist;
   return <section className="member-editor" aria-label="Editor de integrantes">
-    <div className="member-heading"><div><h2>Integrantes da chapa</h2><p className="fine">Emílio Baugart <span className="member-count">{list.length} {list.length===1?"integrante":"integrantes"}</span></p></div><button type="button" className="link" onClick={()=>setPreview(!preview)}>{preview?"Fechar prévia":"Prévia da chapa"}</button></div>
+    <div className="member-heading"><div><h2>Integrantes da chapa</h2><p className="fine">{slateName} <span className="member-count">{list.length} {list.length===1?"integrante":"integrantes"}</span></p></div><button type="button" className="link" onClick={()=>setPreview(!preview)}>{preview?"Fechar prévia":"Prévia da chapa"}</button></div>
     <p className="fine">Nome e cargo são obrigatórios. A fotografia é opcional. Defina a ordem usando as setas ou arraste os integrantes.</p>
     {!list.length&&<p className="member-empty">Nenhum integrante cadastrado. Adicione o primeiro integrante para publicar a composição.</p>}
     {list.map((m,i)=><article key={m.id} className="member-row" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)move(drag.current,i);drag.current=null;}}>
@@ -70,7 +70,7 @@ export default function MemberEditor({ members, busy, run, onReload, onMessage, 
     </article>)}
     <button type="button" className="secondary add-member" disabled={busy||list.length>=100} onClick={()=>changed([...list,newMember()])}>＋ Adicionar integrante</button>
     {crop&&<Crop key={crop.id} file={crop.file} onCancel={()=>setCrop(null)} onApply={blob=>{const url=URL.createObjectURL(blob);urls.current.add(url);patch(crop.id,{blob,preview:url});setConsent(false);setCrop(null);}}/>}
-    {preview&&<div className="member-preview"><span className="meta">Prévia da chapa</span><h3>Emílio Baugart</h3><div className="members">{list.map(m=><article key={m.id}><div className="portrait"><MemberPortrait member={m} preview={m.preview}/></div><b>{m.name||"Nome do integrante"}</b><small>{m.role||"Cargo"}</small></article>)}</div></div>}
+    {preview&&<div className="member-preview"><span className="meta">Prévia da chapa</span><h3>{slateName}</h3><div className="members">{list.map(m=><article key={m.id}><div className="portrait"><MemberPortrait member={m} preview={m.preview}/></div><b>{m.name||"Nome do integrante"}</b><small>{m.role||"Cargo"}</small></article>)}</div></div>}
     {pendingPhoto&&<label className="check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} />Confirmo que tenho autorização para publicar as fotografias. Elas ficarão públicas após o envio.</label>}
     {conflicts&&<p role="alert" className="member-error">A composição foi alterada em outra sessão. Recarregue os dados antes de publicar.</p>}
     <div className="editor-actions"><button type="button" className="secondary" disabled={busy||(!dirty&&!conflicts)} onClick={reset}>Descartar alterações</button><button type="button" className="primary" disabled={busy||!list.length||conflicts||!!crop||(pendingPhoto&&!consent)||!dirty} onClick={publish}>Publicar composição</button></div>
