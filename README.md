@@ -1,3 +1,9 @@
+## Comissão e apuração pelo painel
+
+O coordenador cadastra e revoga revisores e apuradores na seção Comissão eleitoral. O código privado de convite expira em 7 dias e é usado uma única vez por uma conta com o e-mail autorizado e confirmado. Entregue o código por canal privado. O membro cria sua senha no primeiro acesso, confirma o e-mail e aceita o convite. Contas já confirmadas podem entrar diretamente e aceitar. O envio de confirmações para endereços externos exige configuração SMTP e a URL de retorno /comissao autorizada no Supabase; mantenha a confirmação de e-mail ativada. O código não substitui a confirmação.
+
+A apuração é realizada na conta do apurador, somente após encerramento e revisão dos votos. Selecione urna-private.pem no navegador confiável. O arquivo não é enviado ao servidor nem persistido pelo aplicativo. A apuração verifica a impressão digital e o total de cédulas; a exportação offline permanece disponível. O PDF não contém dados individuais. Percentuais são sobre todas as cédulas aprovadas, incluindo branco e nulo. A chave privada deve ficar com o apurador, separado da administração do banco. Não use a mesma urna de teste na eleição oficial.
+
 # Atualização — eleitor sem conta + CAPTCHA
 
 O eleitor preenche nome, matrícula, comprovante PDF (até 5 MB) e a caixa reCAPTCHA v2. Nenhum login Google é solicitado. A sessão privada é guardada neste navegador; não limpe os dados até baixar o comprovante. A comissão deve conferir a matrícula na lista oficial, verificar o PDF e receber o código de conferência por um contato institucional previamente conhecido antes de aprovar. O código não é a sessão nem revela o voto. O coordenador deve importar a lista de matrículas e contatos oficiais antes de habilitar a eleição; o revisor e o apurador têm papéis separados. Não basta possuir um PDF para comprovar identidade.
