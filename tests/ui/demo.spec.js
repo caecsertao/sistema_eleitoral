@@ -14,6 +14,9 @@ test("preserves identity, expandable team, receipt wording and PDF download", as
       mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.7\nTest\n%%EOF"),
     });
+  await expect(page.getByRole("button", { name: "Entrar com Google" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continuar" })).toBeDisabled();
+  await page.getByLabel(/Não sou um robô/).check();
   await page.getByRole("button", { name: "Continuar" }).click();
   const team = page.getByRole("button", { name: /CHAPA HOMOLOGADA/ });
   await expect(team).toHaveAttribute("aria-expanded", "false");
