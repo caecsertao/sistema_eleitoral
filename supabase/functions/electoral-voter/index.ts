@@ -176,6 +176,8 @@ Deno.serve(async (req) => {
       return response(await session("cast",{ ciphertext, fingerprint: key.fingerprint }));
     }
     if (data.action !== "submitDocument") throw Error("Operação inválida.");
+    if (typeof data.matricula !== "string" || !/^[0-9]{8,11}$/.test(data.matricula))
+      return response({ error: "A matrícula deve conter de 8 a 11 dígitos numéricos." }, 400);
     if (typeof data.captcha !== "string" || !data.captcha || data.captcha.length > 4096)
       return response({error:"Confirme que você não é um robô."},400);
     const captchaResponse = await fetch("https://www.google.com/recaptcha/api/siteverify", {

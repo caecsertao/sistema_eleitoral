@@ -192,6 +192,8 @@ Deno.serve(async (req) => {
       );
     }
     if (data.action !== "submitDocument") throw Error("Operação inválida.");
+    if (typeof data.matricula !== "string" || !/^[0-9]{8,11}$/.test(data.matricula))
+      return response({ error: "A matrícula deve conter de 8 a 11 dígitos numéricos." }, 400);
     const bytes = pdfBytes(data.pdf);
     const reserved = await rpc(
       "caec_api",

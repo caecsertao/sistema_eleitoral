@@ -97,21 +97,21 @@ export default function App({ preview = null }) {
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
+      if (!/^\d{8,11}$/.test(mat) || name.trim().length < 3)
+        throw Error("Informe o nome completo e uma matrícula de 8 a 11 dígitos numéricos.");
       const current = preview ? preview.info : demo ? mockInfo : await call("publicInfo");
       setInfo(current);
       if (current.phase !== "aberta") throw Error(availability(current));
       if (!captcha) throw Error("Confirme que você não é um robô.");
       const pdf = await readPdf(file);
-      if (!/^\d{8,11}$/.test(mat.trim()) || name.trim().length < 3)
-        throw Error("Informe o nome completo e uma matrícula de 8 a 11 dígitos numéricos.");
       if (simulated) {
         setVoter({ name, matricula: mat, status: "approved" });
         go("ballot");
         return;
       }
       try {
-        const res = await voterCall("submitDocument", { name: name.trim(), matricula: mat.trim(), pdf, captcha });
-        setVoter({name:name.trim(),matricula:mat.trim(),status:"pending",verificationCode:res.verificationCode});
+        const res = await voterCall("submitDocument", { name: name.trim(), matricula: mat, pdf, captcha });
+        setVoter({name:name.trim(),matricula:mat,status:"pending",verificationCode:res.verificationCode});
         setFile(null);
         const currentInfo = await call("publicInfo");
         setInfo(currentInfo);
@@ -192,10 +192,25 @@ export default function App({ preview = null }) {
                     inputMode="numeric"
                     pattern="[0-9]{8,11}"
                     minLength={8}
-                    maxLength={11}
                     title="Informe de 8 a 11 dígitos numéricos"
                     value={mat}
-                    onChange={(e) => setMat(e.target.value.replace(/\D/g, "").slice(0,11))}
+                    onPaste={(e) => {
+                      if (!/^[0-9]+$/.test(e.clipboardData.getData("text"))) {
+                        e.preventDefault();
+                        setMat("");
+                        setError("Cole apenas os números da matrícula.");
+                      }
+                    }}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (/^[0-9]{0,11}$/.test(value)) {
+                        setMat(value);
+                        setError("");
+                      } else {
+                        if (e.nativeEvent.inputType === "insertFromPaste") setMat("");
+                        setError("A matrícula deve conter de 8 a 11 dígitos numéricos.");
+                      }
+                    }}
                   />
                 </label>
                 <label>
