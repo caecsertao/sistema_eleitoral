@@ -102,8 +102,8 @@ export default function App({ preview = null }) {
       if (current.phase !== "aberta") throw Error(availability(current));
       if (!captcha) throw Error("Confirme que você não é um robô.");
       const pdf = await readPdf(file);
-      if (!/^\d{5,20}$/.test(mat.trim()) || name.trim().length < 3)
-        throw Error("Confira nome e matrícula.");
+      if (!/^\d{8,11}$/.test(mat.trim()) || name.trim().length < 3)
+        throw Error("Informe o nome completo e uma matrícula de 8 a 11 dígitos numéricos.");
       if (simulated) {
         setVoter({ name, matricula: mat, status: "approved" });
         go("ballot");
@@ -190,9 +190,12 @@ export default function App({ preview = null }) {
                   <input
                     required
                     inputMode="numeric"
-                    pattern="[0-9]{5,20}"
+                    pattern="[0-9]{8,11}"
+                    minLength={8}
+                    maxLength={11}
+                    title="Informe de 8 a 11 dígitos numéricos"
                     value={mat}
-                    onChange={(e) => setMat(e.target.value)}
+                    onChange={(e) => setMat(e.target.value.replace(/\D/g, "").slice(0,11))}
                   />
                 </label>
                 <label>
