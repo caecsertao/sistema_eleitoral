@@ -4,6 +4,7 @@ import SlateEditor from "./SlateEditor";
 import TallyPanel from "./TallyPanel";
 import ParticipationList from "./ParticipationList";
 import CommissionMembers from "./CommissionMembers";
+import VoterApp from "../VoterApp";
 export default function Admin({
   panel,
   result,
@@ -28,7 +29,8 @@ export default function Admin({
     [enable, setEnable] = useState(false),
     [testMode,setTestMode]=useState(!!c.testMode),
     [reopenEnd,setReopenEnd]=useState(localTime(c.closesAt,"")),
-    [reason,setReason]=useState("");
+    [reason,setReason]=useState(""),
+    [preview,setPreview]=useState("");
   const action = (name, data, refresh = true) =>
     run(async () => {
       if (demo) {
@@ -38,6 +40,11 @@ export default function Admin({
       await call(name, data);
       if (refresh) await onReload();
     });
+  if(role==="coordinator" && preview) {
+    const phase=preview==="before"?"aguardando":preview==="after"?"fechada":"aberta";
+    const page=preview==="ballot"?"ballot":preview==="receipt"?"receipt":"identity";
+    return <><section aria-label="Controles da prévia"><h2>Prévia da eleição</h2><p className="fine">Configuração salva. Nenhum voto ou documento será enviado.</p><label>Tela<select value={preview} onChange={e=>setPreview(e.target.value)}><option value="before">Antes da votação</option><option value="identity">Identificação</option><option value="ballot">Votação</option><option value="receipt">Confirmação</option><option value="after">Após o encerramento</option></select></label><button className="secondary" onClick={()=>setPreview("")}>Voltar ao painel</button></section><div style={{border:"1px solid #ddd",marginTop:20}}><VoterApp key={preview} preview={{page,info:{...c,phase}}}/></div></>;
+  }
   return (
     <>
       <h1>Painel eleitoral</h1>
@@ -60,6 +67,7 @@ export default function Admin({
       </button>
       <section aria-label="Situação da eleição">
         <h2>Situação da eleição</h2>
+        {role==="coordinator" && <button className="secondary" onClick={()=>setPreview("before")}>Visualizar como eleitor</button>}
         <p className="fine">{c.testMode?"Ambiente de teste":"Eleição oficial"} · {c.closed?c.finalized?"Apurada":"Encerrada":c.enabled?"Habilitada":"Em preparação"}</p>
         {role==="coordinator"&&c.closed&&!c.finalized&&c.conditionalVoting&&<>
           <p className="fine">Reabra apenas se permitido pelo edital. Os votos existentes serão preservados e o motivo ficará registrado.</p>
