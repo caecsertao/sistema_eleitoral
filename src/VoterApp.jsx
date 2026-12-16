@@ -331,15 +331,15 @@ export default function App({ preview = null }) {
         )}
         {page === "receipt" && (
           <div className="center">
-            <div className="success">✓</div>
-            <h1>Obrigado pela sua participação</h1>
+            
+            <h1>Voto recebido</h1>
             {!simulated && info?.conditionalVoting && <p className="muted">Seu voto foi recebido. A contabilização depende da validação do vínculo acadêmico pela comissão.</p>}
             <button
               className="primary"
               disabled={!!preview || busy || !voter?.receipt}
               onClick={() => run(() => downloadReceipt({...voter,conditionalVoting:!!info?.conditionalVoting}))}
             >
-              Baixar comprovante em PDF ↓
+              Baixar comprovante em PDF
             </button>
             <button
               className="secondary"
