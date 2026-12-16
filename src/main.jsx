@@ -24,6 +24,12 @@ const mockInfo = {
   choices: ["chapa", "branco", "nulo"],
   members: mockMembers,
 };
+function availability(info) {
+  if (!info) return "Consultando a disponibilidade da votação.";
+  if (info.phase === "aguardando") return "A votação ainda não começou. Horário oficial: 17/12, das 12h às 18h (horário de Brasília).";
+  if (info.phase === "fechada") return "A votação está encerrada ou temporariamente indisponível. Horário oficial: 17/12, das 12h às 18h (horário de Brasília).";
+  return "";
+}
 const verifyCode = new URLSearchParams(location.search).get("verificar");
 function App() {
   const [page, setPage] = useState(verifyCode ? "verify" : "identity"),
@@ -49,7 +55,7 @@ function App() {
     try {
       await fn();
     } catch (e) {
-      setError(e.message || "Não foi possível concluir.");
+      setError(e.message || "Não foi possível concluir. Tente novamente em alguns instantes.");
     } finally {
       setBusy(false);
     }
@@ -92,6 +98,9 @@ function App() {
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
+      const current = demo ? mockInfo : await call("publicInfo");
+      setInfo(current);
+      if (current.phase !== "aberta") throw Error(availability(current));
       if (!captcha) throw Error("Confirme que você não é um robô.");
       const pdf = await readPdf(file);
       if (!/^\d{5,20}$/.test(mat.trim()) || name.trim().length < 3)
@@ -113,6 +122,9 @@ function App() {
   };
   const vote = () =>
     run(async () => {
+      const current = demo ? mockInfo : await call("publicInfo");
+      setInfo(current);
+      if (current.phase !== "aberta") throw Error(availability(current));
       if (!choice || !confirm) throw Error("Confirme a sua escolha.");
       if (demo) {
         setVoter({ ...voter, voted: true, receipt: "DEMO SEM VALIDADE" });
@@ -154,7 +166,10 @@ function App() {
             {message}
           </p>
         )}
-        {page === "identity" && (
+        {page === "identity" && info?.phase !== "aberta" && (
+          <><h1>Votação indisponível</h1><p role="status" className="muted">{availability(info)}</p><button className="secondary" disabled={busy} onClick={()=>run(refresh)}>Atualizar disponibilidade</button></>
+        )}
+        {page === "identity" && info?.phase === "aberta" && (
           <>
             <h1>Identificação do eleitor</h1>
             <p className="muted">
@@ -267,7 +282,7 @@ function App() {
             <h2>Registre sua escolha</h2>
             {info?.phase !== "aberta" ? (
               <>
-                <p>Votação indisponível neste momento</p>
+                <p role="status">{availability(info)}</p>
                 <button className="secondary" onClick={() => run(refresh)}>
                   Atualizar
                 </button>
